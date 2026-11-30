@@ -181,7 +181,9 @@ label.f{font-size:13px;font-weight:700;display:block;margin-bottom:6px}
 .foot-links{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
 .foot-links div{display:flex;gap:20px}
 .foot-links a{font-size:13px}
-.tagline{font-family:var(--round);font-size:13px;color:var(--sub)}
+.preview-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#fff4d6;border-bottom:1px solid #e8c874;color:#5c4300;font-size:13px;line-height:1.6}
+.preview-bar b{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:999px;background:#8a6414;color:#fff;font-size:12px}
+.preview-bar .btn{background:#fff;border:1px solid #c9a23a;color:#5c4300;white-space:nowrap}
 
 /* 読み込み中 */
 .skel{background:linear-gradient(90deg,#ebe7dc 25%,#f5f2ea 50%,#ebe7dc 75%);background-size:200% 100%;animation:sk 1.4s infinite;border-radius:8px}
@@ -388,6 +390,7 @@ function setSession(s) {
 }
 
 function logout(message) {
+  if (S.session && S.session.preview) { previewBack(message); return; }
   var name = S.session && S.session.name;
   if (name) store("kusuka_boot_" + name, undefined);
   setSession(null);
@@ -396,6 +399,25 @@ function logout(message) {
   S.login = { step: "class", classId: (S.login && S.login.classId) || "kanayama", names: [], classToken: "", error: message || "" };
   location.hash = "";
   render();
+}
+
+// 管理者：保護者ページを確認用に開く（見るだけ。この端末にログインは保存しない）
+async function previewAs(classId, name) {
+  var r = await api("admin_view_as", { classId: classId, name: name });
+  S.adminBack = S.session;
+  S.session = { token: r.token, role: "parent", classId: r.classId, name: r.name, preview: true };
+  S.data = null; S.month = null; S.justPaid = false;
+  location.hash = "#/home";
+  render();
+  try { await loadParent(); } catch (err) { previewBack(err.message); }
+}
+function previewBack(message) {
+  S.session = S.adminBack || null;
+  S.adminBack = null;
+  S.data = null; S.month = null;
+  location.hash = S.session ? "#/admin" : "";
+  render();
+  if (message) toast(message);
 }
 
 // =============================================================
@@ -475,8 +497,7 @@ function renderLogin() {
 
   $app.innerHTML = '<div class="wrap"><main class="main login">' +
     '<div class="login-logo"><img src="kusuka-logo.png" alt="クスカ KIDS SMALL CAMP"><b>保護者ページ</b></div>' + body +
-    '<div class="foot-links"><div><a href="#/staff-login">引率スタッフの方</a><a href="#/admin-login">管理者の方</a></div>' +
-    '<div class="tagline">「今日も楽しかった」を積み重ねる</div></div></main></div>';
+    '<div class="foot-links"><div><a href="#/staff-login">引率スタッフの方</a><a href="#/admin-login">管理者の方</a></div></div></main></div>';
 
   if (L.step === "class") {
     var pw = document.getElementById("pw");
@@ -524,7 +545,9 @@ function header() {
   var cls = S.session && CLASSES[S.session.classId];
   return '<header class="hdr"><div class="hdr-l"><img class="hdr-logo" src="kusuka-mark.png" alt="クスカ">' +
     '<span class="hdr-sub">' + esc(cls ? cls.label : "") + "</span></div>" +
-    '<button class="link-sub" type="button" data-act="logout">ログアウト</button></header>';
+    (S.session && S.session.preview ? "" : '<button class="link-sub" type="button" data-act="logout">ログアウト</button>') + "</header>" +
+    (S.session && S.session.preview ? '<div class="preview-bar" role="status"><span><b>確認用の表示</b>' + esc(S.session.name) + 'さんの家庭のページです。出欠の変更や支払いはできません。</span>' +
+      '<button type="button" class="btn btn-sm" data-act="previewBack">管理者ページに戻る</button></div>' : "");
 }
 
 function nav(cur) {
@@ -894,7 +917,7 @@ var VIEWS = { home: viewHome, attend: viewAttend, pay: viewPay, detail: viewDeta
 // 保護者：データの読み込み
 // =============================================================
 async function loadParent() {
-  var cached = load("kusuka_boot_" + S.session.name);
+  var cached = S.session.preview ? null : load("kusuka_boot_" + S.session.name);
   if (cached && cached.data && Date.now() - cached.ts < 86400000 && !S.data) {
     S.data = cached.data;
     if (!S.month) S.month = S.data.defaultMonth;
@@ -906,7 +929,7 @@ async function loadParent() {
   saveBoot();
   render();
 }
-function saveBoot() { store("kusuka_boot_" + S.session.name, { ts: Date.now(), data: S.data }); }
+function saveBoot() { if (S.session && S.session.preview) return; store("kusuka_boot_" + S.session.name, { ts: Date.now(), data: S.data }); }
 
 function withinDays(m, days) {
   var e = schedOf(m);
@@ -1041,6 +1064,14 @@ var ACTIONS = {
     try { await api("admin_news", { classId: A.newsCls, status: status, message: msg }); toast("お知らせを更新しました", true); }
     catch (err) { A.data.news[A.newsCls] = before; toast(err.message); renderAdmin(); }
   },
+  adminViewAs: async function (el) {
+    if (S.busy.viewAs) return;
+    S.busy.viewAs = true; el.disabled = true; el.textContent = "開いています…";
+    try { await previewAs(el.dataset.c, el.dataset.name); }
+    catch (err) { toast(err.message); el.disabled = false; el.textContent = "ページを見る"; }
+    finally { delete S.busy.viewAs; }
+  },
+  previewBack: function () { previewBack(); },
   adminCancel: async function (el) {
     if (!confirm(el.dataset.name + " さんを欠席に変更しますか？")) return;
     var m = S.admin.data.month, row = S.admin.data.rows.filter(function (r) { return r.name === el.dataset.name && r.classId === el.dataset.c; })[0];
@@ -1331,7 +1362,9 @@ function adminOverview(d) {
     table += "<tr><td><b>" + esc(r.name) + "</b>" + (r.household ? "<small>世帯 " + esc(r.household) + (r.hasSibling ? "・兄弟割" : "") + "</small>" : "") + "</td>" +
       "<td>" + esc(CLASSES[r.classId].short) + "</td><td>" + tagHtml(r.type) + "</td><td>" + ans + (r.at ? "<small>" + esc(r.at) + "</small>" : "") + "</td>" +
       "<td>" + pay + '</td><td style="font-size:12px;max-width:220px">' + esc(r.note || "—") + '</td><td style="text-align:right;padding-right:18px">' +
-      (r.answer === "yes" ? '<button type="button" class="btn btn-outline btn-sm" style="border-width:1px;border-color:var(--field);color:var(--ink)" data-act="adminCancel" data-c="' + r.classId + '" data-name="' + esc(r.name) + '">欠席にする</button>' : "") + "</td></tr>";
+      '<span style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+      '<button type="button" class="btn btn-outline btn-sm" style="border-width:1px;border-color:var(--field);color:var(--ink)" data-act="adminViewAs" data-c="' + r.classId + '" data-name="' + esc(r.name) + '">ページを見る</button>' +
+      (r.answer === "yes" ? '<button type="button" class="btn btn-outline btn-sm" style="border-width:1px;border-color:var(--field);color:var(--ink)" data-act="adminCancel" data-c="' + r.classId + '" data-name="' + esc(r.name) + '">欠席にする</button>' : "") + "</span></td></tr>";
   });
   table += "</tbody></table></div></section>";
 
