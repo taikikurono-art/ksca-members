@@ -1611,13 +1611,16 @@ function photoRulesBody() {
 
 // 活動レジュメ（staff_list が返す act＝活動マスタ、items＝持ち物マスタ を表示する）
 function resumeBody(d) {
-  var a = d.act, items = d.items || [];
-  if (!a && !items.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ活動マスタに入っていません。</p></section>';
+  var a = d.act, items = d.items || [], memo = d.resume || [];
+  if (!a && !items.length && !memo.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ活動マスタに入っていません。</p></section>';
   a = a || {};
   var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
   var h = '<section class="card"><span class="small">' + d.month + "月・" + esc(d.dateLabel) + '</span><div class="tl">' +
     row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) + "</div></section>";
-  if (a.hop || a.soar) h += '<section class="card"><h2 style="margin:0;font-size:15px">活動内容</h2>' +
+  memo.forEach(function (m) {
+    h += '<section class="card"><h2 style="margin:0;font-size:15px">' + esc(m.label) + '</h2><p style="margin:0;font-size:14px;white-space:pre-wrap">' + esc(m.text) + "</p></section>";
+  });
+  if (a.hop || a.soar) h += '<section class="card"><h2 style="margin:0;font-size:15px">保護者への案内文</h2>' +
     (a.hop ? '<div><span class="pill" style="background:var(--hop-s);color:var(--hop)">HOP</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.hop) + "</p></div>" : "") +
     (a.soar ? '<div><span class="pill" style="background:var(--soar-s);color:var(--soar)">SOAR</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.soar) + "</p></div>" : "") + "</section>";
   if (a.clothes) h += '<section class="card"><h2 style="margin:0;font-size:15px">服装</h2><p style="margin:0;font-size:14px">' + esc(a.clothes) + "</p></section>";
