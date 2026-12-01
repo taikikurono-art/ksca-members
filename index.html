@@ -217,9 +217,9 @@ label.f{font-size:13px;font-weight:700;display:block;margin-bottom:6px}
 .ttl-b{display:flex;flex-direction:column;gap:2px}
 .ttl-b strong{font-size:15.5px}
 .ttl-w{font-size:13px;color:var(--sub)}
-.rs-h{margin:0;font-size:13px;color:var(--sub);letter-spacing:.04em}
-.rs-row{display:grid;grid-template-columns:5.2em 1fr;gap:4px 12px;align-items:baseline}
-.rs-row .rs-h{font-family:var(--round);font-size:13.5px;font-weight:700;color:var(--green-d);letter-spacing:0;line-height:1.5}
+.rs-h{margin:0;font-family:var(--round);font-size:14px;font-weight:700;color:var(--green-d);line-height:1.5}
+.rs-row{display:grid;grid-template-columns:4.4em 1fr;gap:4px 12px;align-items:baseline}
+.rs-stack{gap:10px}
 .rs-aim{background:var(--green-s);border-color:var(--green-b)}
 .rs-aim .rs-p{font-family:var(--round);font-size:17px;font-weight:700;line-height:1.55;color:var(--green-d)}
 .rs-p{margin:0;white-space:pre-wrap;font-size:15px;line-height:1.65}
@@ -1649,31 +1649,33 @@ function resumeBody(d) {
     });
     memo = rebuilt;
   }
-  var tl = [], groups = {}, order = [];
+  var tl = [], groups = {}, order = [], before = {};
   memo.forEach(function (m) {
     var text = [m.what, m.where, m.note].filter(String).join("　");
     if (isTime(m.time)) { if (m.what || m.time) tl.push(m); return; }
     if (m.time === "メモ") { m = { time: m.what || "メモ", what: [m.where, m.note].filter(String).join("\n") }; text = m.what; }
     if (!text) return;
-    if (!groups[m.time]) { groups[m.time] = []; order.push(m.time); }
+    // シートでタイムテーブルより上に書いた見出しは上に、下に書いた見出しは下に出す
+    if (!groups[m.time]) { groups[m.time] = []; order.push(m.time); before[m.time] = !tl.length; }
     groups[m.time].push(text);
   });
-  var card = function (title, cls) {
-    var g = groups[title]; if (!g) return "";
+  var card = function (title) {
+    var g = groups[title];
     var body = g.length === 1 ? '<p class="rs-p">' + esc(g[0]) + "</p>" :
       '<ul class="rs-ul">' + g.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
-    return '<section class="card rs-row ' + (cls || "") + '"><h2 class="rs-h">' + esc(title).replace("楽しむポイント", "楽しむ<br>ポイント") + "</h2>" + body + "</section>";
+    // 見出しが短いとき（4文字まで）は横並び、長いときは見出しを上に置く
+    var cls = (title.length <= 4 ? " rs-row" : " rs-stack") + (title === "ねらい" ? " rs-aim" : "");
+    return '<section class="card' + cls + '"><h2 class="rs-h">' + esc(title) + "</h2>" + body + "</section>";
   };
-  var TOP = ["ねらい", "楽しむポイント"];
-  var h = card("ねらい", "rs-aim") + card("楽しむポイント", "rs-pt");
-  if (tl.length) h += '<section class="card"><h2 class="rs-h">タイムテーブル</h2><div class="ttl">' +
+  var h = order.filter(function (t) { return before[t]; }).map(card).join("");
+  if (tl.length) h += '<section class="card rs-stack"><h2 class="rs-h">タイムテーブル</h2><div class="ttl">' +
     tl.map(function (m) {
       return '<div class="ttl-r"><b class="ttl-t">' + (m.time ? esc(m.time) : "") + '</b><div class="ttl-b"><strong>' + esc(m.what) + "</strong>" +
         (m.where ? '<span class="ttl-w">' + esc(m.where) + "</span>" : "") + "</div></div>";
     }).join("") + "</div></section>";
-  order.forEach(function (t) { if (TOP.indexOf(t) < 0) h += card(t); });
+  h += order.filter(function (t) { return !before[t]; }).map(card).join("");
   var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
-  h += '<section class="card"><h2 class="rs-h">保護者に伝えてあること</h2><div class="tl">' +
+  h += '<section class="card rs-stack"><h2 class="rs-h">保護者に伝えてあること</h2><div class="tl">' +
     row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) +
     row("HOP", a.hop) + row("SOAR", a.soar) + row("服装", a.clothes) + row("持ち物", items.join("、")) + "</div></section>";
   return h;
