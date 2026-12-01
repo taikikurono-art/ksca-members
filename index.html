@@ -218,10 +218,12 @@ label.f{font-size:13px;font-weight:700;display:block;margin-bottom:6px}
 .ttl-b strong{font-size:15.5px}
 .ttl-w{font-size:13px;color:var(--sub)}
 .rs-h{margin:0;font-size:13px;color:var(--sub);letter-spacing:.04em}
+.rs-row{display:grid;grid-template-columns:5.2em 1fr;gap:4px 12px;align-items:baseline}
+.rs-row .rs-h{font-family:var(--round);font-size:13.5px;font-weight:700;color:var(--green-d);letter-spacing:0;line-height:1.5}
 .rs-aim{background:var(--green-s);border-color:var(--green-b)}
-.rs-aim .rs-p{font-family:var(--round);font-size:18px;font-weight:700;line-height:1.6;color:var(--green-d)}
-.rs-ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.65}
+.rs-aim .rs-p{font-family:var(--round);font-size:17px;font-weight:700;line-height:1.55;color:var(--green-d)}
 .rs-p{margin:0;white-space:pre-wrap;font-size:15px;line-height:1.65}
+.rs-ul{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.65}
 .stabs{display:flex;gap:6px;background:var(--dark);padding:0 14px 12px}
 .stabs button{flex:1;min-height:44px;border-radius:22px;border:1px solid var(--dark-2);background:transparent;color:var(--on-dark);font-size:13px;font-weight:700;white-space:nowrap}
 .stabs button[aria-pressed="true"]{background:#fff;border-color:#fff;color:var(--dark)}
@@ -1656,7 +1658,7 @@ function resumeBody(d) {
     var g = groups[title]; if (!g) return "";
     var body = g.length === 1 ? '<p class="rs-p">' + esc(g[0]) + "</p>" :
       '<ul class="rs-ul">' + g.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
-    return '<section class="card ' + (cls || "") + '"><h2 class="rs-h">' + esc(title) + "</h2>" + body + "</section>";
+    return '<section class="card rs-row ' + (cls || "") + '"><h2 class="rs-h">' + esc(title).replace("楽しむポイント", "楽しむ<br>ポイント") + "</h2>" + body + "</section>";
   };
   var TOP = ["ねらい", "楽しむポイント"];
   var h = card("ねらい", "rs-aim") + card("楽しむポイント", "rs-pt");
