@@ -217,11 +217,11 @@ label.f{font-size:13px;font-weight:700;display:block;margin-bottom:6px}
 .ttl-b{display:flex;flex-direction:column;gap:2px}
 .ttl-b strong{font-size:15.5px}
 .ttl-w{font-size:13px;color:var(--sub)}
-.cl{font-weight:700;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
-.cl-seed{text-decoration-color:#E0A21B}
-.cl-hop{text-decoration-color:#D9487D}
-.cl-wing{text-decoration-color:#2FA36B}
-.cl-soar{text-decoration-color:#2F7BD0}
+.cl{font-weight:700;padding:0 2px;background:linear-gradient(transparent 52%,var(--mk) 52%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.cl-seed{--mk:#FFE45C}
+.cl-hop{--mk:#FFB3CF}
+.cl-wing{--mk:#A6EDB5}
+.cl-soar{--mk:#A9D6FF}
 .cl-legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--sub);padding:0 4px}
 .rs-h{margin:0;font-family:var(--round);font-size:14px;font-weight:700;color:var(--green-d);line-height:1.5}
 .rs-row{display:grid;grid-template-columns:4.4em 1fr;gap:4px 12px;align-items:baseline}
@@ -1679,7 +1679,7 @@ function resumeBody(d) {
     return '<section class="card' + cls + '"><h2 class="rs-h">' + esc(title) + "</h2>" + body + "</section>";
   };
   var h = order.filter(function (t) { return before[t]; }).map(card).join("");
-  if (/cl cl-/.test(h)) h = '<div class="cl-legend">下線の色：' + ["シード", "ホップ", "ウィング", "ソアー"].map(mark).join("") + "</div>" + h;
+  if (/cl cl-/.test(h)) h = '<div class="cl-legend">マーカーの色：' + ["シード", "ホップ", "ウィング", "ソアー"].map(mark).join("") + "</div>" + h;
   if (tl.length) h += '<section class="card rs-stack"><h2 class="rs-h">タイムテーブル</h2><div class="ttl">' +
     tl.map(function (m) {
       return '<div class="ttl-r"><b class="ttl-t">' + (m.time ? esc(m.time) : "") + '</b><div class="ttl-b"><strong>' + mark(m.what) + "</strong>" +
