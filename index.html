@@ -210,14 +210,18 @@ label.f{font-size:13px;font-weight:700;display:block;margin-bottom:6px}
 .check-kid .n{flex:1;display:flex;flex-direction:column}
 .check-kid .n b{font-size:17px}
 .ttl{display:flex;flex-direction:column}
-.ttl-r{display:grid;grid-template-columns:52px 1fr;gap:12px;position:relative;padding-bottom:14px}
-.ttl-r:last-child{padding-bottom:0}
-.ttl-t{font-family:var(--round);font-size:15px;font-variant-numeric:tabular-nums;text-align:right;padding-top:1px}
-.ttl-b{border-left:2px solid var(--line,#d9e2d5);padding-left:14px;position:relative;display:flex;flex-direction:column;gap:3px;font-size:14px}
-.ttl-b::before{content:"";position:absolute;left:-6px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--green,#3f7d4f)}
-.ttl-b strong{font-size:15px}
-.ttl-w{font-size:12.5px;opacity:.75}
-.ttl-b p{margin:2px 0 0;white-space:pre-wrap;font-size:13.5px}
+.ttl-r{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line)}
+.ttl-r:first-child{border-top:0;padding-top:2px}
+.ttl-r:last-child{padding-bottom:2px}
+.ttl-t{font-family:var(--round);font-size:17px;font-variant-numeric:tabular-nums;color:var(--green)}
+.ttl-b{display:flex;flex-direction:column;gap:2px}
+.ttl-b strong{font-size:15.5px}
+.ttl-w{font-size:13px;color:var(--sub)}
+.rs-h{margin:0;font-size:13px;color:var(--sub);letter-spacing:.04em}
+.rs-aim{background:var(--green-s);border-color:var(--green-b)}
+.rs-aim .rs-p{font-family:var(--round);font-size:18px;font-weight:700;line-height:1.6;color:var(--green-d)}
+.rs-ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.65}
+.rs-p{margin:0;white-space:pre-wrap;font-size:15px;line-height:1.65}
 .stabs{display:flex;gap:6px;background:var(--dark);padding:0 14px 12px}
 .stabs button{flex:1;min-height:44px;border-radius:22px;border:1px solid var(--dark-2);background:transparent;color:var(--on-dark);font-size:13px;font-weight:700;white-space:nowrap}
 .stabs button[aria-pressed="true"]{background:#fff;border-color:#fff;color:var(--dark)}
@@ -1621,34 +1625,37 @@ function photoRulesBody() {
 // 活動レジュメ（staff_list が返す act＝活動マスタ、items＝持ち物マスタ を表示する）
 function resumeBody(d) {
   var a = d.act, items = d.items || [], memo = d.resume || [];
-  if (!a && !items.length && !memo.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ活動マスタに入っていません。</p></section>';
+  if (!a && !items.length && !memo.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ入っていません。</p></section>';
   a = a || {};
-  var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
-  var h = '<section class="card"><span class="small">' + d.month + "月・" + esc(d.dateLabel) + '</span><div class="tl">' +
-    row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) + "</div></section>";
-  // シートの並び順のまま。時間が「メモ」の行は、時間割より上に書けば上に、下に書けば下に出す
-  var isMemo = function (m) { return m.time === "メモ"; };
-  var tl = memo.filter(function (m) { return !isMemo(m) && (m.what || m.time); });
-  var firstTl = -1;
-  memo.forEach(function (m, n) { if (firstTl < 0 && !isMemo(m) && (m.what || m.time)) firstTl = n; });
-  var memoCard = function (m) {
-    return '<section class="card"><h2 style="margin:0;font-size:15px">' + esc(m.what || "メモ") + '</h2><p style="margin:0;font-size:14px;white-space:pre-wrap">' + esc([m.where, m.note].filter(String).join("\n")) + "</p></section>";
+  // 引率レジュメの行：時間の欄が「8:00」のような時刻か空ならタイムテーブル、それ以外の言葉なら見出しつきのカード
+  var isTime = function (t) { return !t || /^\d{1,2}[:：]\d{2}/.test(t); };
+  var tl = [], groups = {}, order = [];
+  memo.forEach(function (m) {
+    var text = [m.what, m.where, m.note].filter(String).join("　");
+    if (isTime(m.time)) { if (m.what || m.time) tl.push(m); return; }
+    if (m.time === "メモ") { m = { time: m.what || "メモ", what: [m.where, m.note].filter(String).join("\n") }; text = m.what; }
+    if (!text) return;
+    if (!groups[m.time]) { groups[m.time] = []; order.push(m.time); }
+    groups[m.time].push(text);
+  });
+  var card = function (title, cls) {
+    var g = groups[title]; if (!g) return "";
+    var body = g.length === 1 ? '<p class="rs-p">' + esc(g[0]) + "</p>" :
+      '<ul class="rs-ul">' + g.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
+    return '<section class="card ' + (cls || "") + '"><h2 class="rs-h">' + esc(title) + "</h2>" + body + "</section>";
   };
-  var hasText = function (m) { return isMemo(m) && (m.note || m.where); };
-  h += memo.filter(function (m, n) { return hasText(m) && (firstTl < 0 || n < firstTl); }).map(memoCard).join("");
-  if (tl.length) h += '<section class="card"><h2 style="margin:0;font-size:15px">当日のタイムテーブル</h2><div class="ttl">' +
+  var TOP = ["ねらい", "楽しむポイント"];
+  var h = card("ねらい", "rs-aim") + card("楽しむポイント", "rs-pt");
+  if (tl.length) h += '<section class="card"><h2 class="rs-h">タイムテーブル</h2><div class="ttl">' +
     tl.map(function (m) {
-      return '<div class="ttl-r"><b class="ttl-t">' + (m.time ? esc(m.time) : "—") + '</b><div class="ttl-b"><strong>' + esc(m.what) + "</strong>" +
-        (m.where ? '<span class="ttl-w">' + esc(m.where) + "</span>" : "") +
-        (m.note ? '<p>' + esc(m.note) + "</p>" : "") + "</div></div>";
+      return '<div class="ttl-r"><b class="ttl-t">' + (m.time ? esc(m.time) : "") + '</b><div class="ttl-b"><strong>' + esc(m.what) + "</strong>" +
+        (m.where ? '<span class="ttl-w">' + esc(m.where) + "</span>" : "") + "</div></div>";
     }).join("") + "</div></section>";
-  h += memo.filter(function (m, n) { return hasText(m) && firstTl >= 0 && n > firstTl; }).map(memoCard).join("");
-  if (a.hop || a.soar) h += '<section class="card"><h2 style="margin:0;font-size:15px">保護者への案内文</h2>' +
-    (a.hop ? '<div><span class="pill" style="background:var(--hop-s);color:var(--hop)">HOP</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.hop) + "</p></div>" : "") +
-    (a.soar ? '<div><span class="pill" style="background:var(--soar-s);color:var(--soar)">SOAR</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.soar) + "</p></div>" : "") + "</section>";
-  if (a.clothes) h += '<section class="card"><h2 style="margin:0;font-size:15px">服装</h2><p style="margin:0;font-size:14px">' + esc(a.clothes) + "</p></section>";
-  if (items.length) h += '<section class="card"><h2 style="margin:0;font-size:15px">子どもの持ち物</h2><ul class="plain">' +
-    items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></section>";
+  order.forEach(function (t) { if (TOP.indexOf(t) < 0) h += card(t); });
+  var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
+  h += '<section class="card"><h2 class="rs-h">保護者に伝えてあること</h2><div class="tl">' +
+    row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) +
+    row("HOP", a.hop) + row("SOAR", a.soar) + row("服装", a.clothes) + row("持ち物", items.join("、")) + "</div></section>";
   return h;
 }
 
