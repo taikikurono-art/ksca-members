@@ -1636,7 +1636,11 @@ function resumeBody(d) {
     var rebuilt = [], cur = null;
     memo.forEach(function (x) {
       var L = String(x.label || "");
-      if (L.indexOf("時間") === 0) { cur = { time: x.text, what: "", where: "", note: "" }; rebuilt.push(cur); }
+      if (L.indexOf("時間") === 0) {
+        // 時刻が「Sat Dec 30 1899 08:00:00 GMT+0900 …」の形で届いたら「8:00」に直す
+        var tm = String(x.text).match(/GMT/) && String(x.text).match(/(\d{1,2}):(\d{2}):\d{2}/);
+        cur = { time: tm ? Number(tm[1]) + ":" + tm[2] : x.text, what: "", where: "", note: "" }; rebuilt.push(cur);
+      }
       else if (L === "内容" || L === "やること") {
         if (cur && !cur.what && cur.time) cur.what = x.text;
         else { cur = { time: "", what: x.text, where: "", note: "" }; rebuilt.push(cur); }
