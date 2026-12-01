@@ -1626,17 +1626,23 @@ function resumeBody(d) {
   var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
   var h = '<section class="card"><span class="small">' + d.month + "月・" + esc(d.dateLabel) + '</span><div class="tl">' +
     row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) + "</div></section>";
-  var tl = memo.filter(function (m) { return m.time !== "メモ" && (m.what || m.time); });
-  var notes = memo.filter(function (m) { return m.time === "メモ" && (m.note || m.where); });
+  // シートの並び順のまま。時間が「メモ」の行は、時間割より上に書けば上に、下に書けば下に出す
+  var isMemo = function (m) { return m.time === "メモ"; };
+  var tl = memo.filter(function (m) { return !isMemo(m) && (m.what || m.time); });
+  var firstTl = -1;
+  memo.forEach(function (m, n) { if (firstTl < 0 && !isMemo(m) && (m.what || m.time)) firstTl = n; });
+  var memoCard = function (m) {
+    return '<section class="card"><h2 style="margin:0;font-size:15px">' + esc(m.what || "メモ") + '</h2><p style="margin:0;font-size:14px;white-space:pre-wrap">' + esc([m.where, m.note].filter(String).join("\n")) + "</p></section>";
+  };
+  var hasText = function (m) { return isMemo(m) && (m.note || m.where); };
+  h += memo.filter(function (m, n) { return hasText(m) && (firstTl < 0 || n < firstTl); }).map(memoCard).join("");
   if (tl.length) h += '<section class="card"><h2 style="margin:0;font-size:15px">当日のタイムテーブル</h2><div class="ttl">' +
     tl.map(function (m) {
       return '<div class="ttl-r"><b class="ttl-t">' + (m.time ? esc(m.time) : "—") + '</b><div class="ttl-b"><strong>' + esc(m.what) + "</strong>" +
         (m.where ? '<span class="ttl-w">' + esc(m.where) + "</span>" : "") +
         (m.note ? '<p>' + esc(m.note) + "</p>" : "") + "</div></div>";
     }).join("") + "</div></section>";
-  notes.forEach(function (m) {
-    h += '<section class="card"><h2 style="margin:0;font-size:15px">' + esc(m.what || "メモ") + '</h2><p style="margin:0;font-size:14px;white-space:pre-wrap">' + esc([m.where, m.note].filter(String).join("\n")) + "</p></section>";
-  });
+  h += memo.filter(function (m, n) { return hasText(m) && firstTl >= 0 && n > firstTl; }).map(memoCard).join("");
   if (a.hop || a.soar) h += '<section class="card"><h2 style="margin:0;font-size:15px">保護者への案内文</h2>' +
     (a.hop ? '<div><span class="pill" style="background:var(--hop-s);color:var(--hop)">HOP</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.hop) + "</p></div>" : "") +
     (a.soar ? '<div><span class="pill" style="background:var(--soar-s);color:var(--soar)">SOAR</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.soar) + "</p></div>" : "") + "</section>";
