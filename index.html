@@ -1609,19 +1609,20 @@ function photoRulesBody() {
     "<li>安全がいちばん。火や刃物のそばでは、撮るより先に子どもを見てください。</li></ul></section>";
 }
 
-// 活動レジュメ（staff_list が resume を返したら表示する）
+// 活動レジュメ（staff_list が返す act＝活動マスタ、items＝持ち物マスタ を表示する）
 function resumeBody(d) {
-  var r = d.resume;
-  if (!r) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月のレジュメは、まだ登録されていません。</p></section>';
-  var h = '<section class="card"><span class="small">' + d.month + "月・" + esc(d.dateLabel) + '</span><b style="font-family:var(--round);font-size:20px">' + esc(r.title || "活動レジュメ") + "</b>" +
-    (r.aim ? '<p style="margin:0;font-size:14px">' + esc(r.aim) + "</p>" : "") + "</section>";
-  if (r.timeline && r.timeline.length) h += '<section class="card"><h2 style="margin:0;font-size:15px">1日の流れ</h2><div class="tl">' +
-    r.timeline.map(function (x) { return "<b>" + esc(x.time) + "</b><span>" + esc(x.text) + "</span>"; }).join("") + "</div></section>";
-  (r.sections || []).forEach(function (sec) {
-    h += '<section class="card"><h2 style="margin:0;font-size:15px">' + esc(sec.title) + '</h2><ul class="plain">' +
-      (sec.items || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></section>";
-  });
-  if (r.url && /^https:\/\//.test(r.url)) h += '<a class="btn btn-outline" href="' + esc(r.url) + '" target="_blank" rel="noopener">くわしい資料を開く</a>';
+  var a = d.act, items = d.items || [];
+  if (!a && !items.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ活動マスタに入っていません。</p></section>';
+  a = a || {};
+  var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
+  var h = '<section class="card"><span class="small">' + d.month + "月・" + esc(d.dateLabel) + '</span><div class="tl">' +
+    row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) + "</div></section>";
+  if (a.hop || a.soar) h += '<section class="card"><h2 style="margin:0;font-size:15px">活動内容</h2>' +
+    (a.hop ? '<div><span class="pill" style="background:var(--hop-s);color:var(--hop)">HOP</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.hop) + "</p></div>" : "") +
+    (a.soar ? '<div><span class="pill" style="background:var(--soar-s);color:var(--soar)">SOAR</span><p style="margin:6px 0 0;font-size:14px">' + esc(a.soar) + "</p></div>" : "") + "</section>";
+  if (a.clothes) h += '<section class="card"><h2 style="margin:0;font-size:15px">服装</h2><p style="margin:0;font-size:14px">' + esc(a.clothes) + "</p></section>";
+  if (items.length) h += '<section class="card"><h2 style="margin:0;font-size:15px">子どもの持ち物</h2><ul class="plain">' +
+    items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></section>";
   return h;
 }
 
