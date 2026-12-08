@@ -118,6 +118,11 @@ img{display:block}
 .ans[aria-pressed="true"].yes{background:var(--green);border-color:var(--green);color:#fff}
 .ans[aria-pressed="true"].no{background:var(--red);border-color:var(--red);color:#fff}
 .ans[aria-pressed="true"].maybe{background:var(--maybe);border-color:var(--maybe);color:#fff}
+.answers.course{display:grid;grid-template-columns:1fr 1fr}
+.course-note{font-size:13px;color:var(--sub);line-height:1.6}
+.rent{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.rent input{width:22px;height:22px;flex:none}
+.rent.off{opacity:.55}
 .saving{font-size:12px;color:var(--sub);min-height:18px}
 textarea,input[type=text],input[type=password],select{width:100%;border:1px solid var(--field);border-radius:10px;background:var(--surface);font-size:16px}
 input[type=text],input[type=password],select{height:48px;padding:0 12px}
@@ -324,6 +329,9 @@ var CLASSES = {
   ozone:    { label: "大曽根クラス（土）", short: "大曽根", day: "土曜日" }
 };
 var ANS = { yes: "参加", no: "欠席", maybe: "検討中" };
+var COURSE_LABEL = { day: "日帰り", stay: "泊まり" };
+// 出欠の表示（3月はコースも出す）
+function ansLabel(c) { return c.answer === "yes" && c.course ? "参加（" + COURSE_LABEL[c.course] + "）" : ANS[c.answer]; }
 var PARENT_KEYS = { "子どものみ参加": "none", "保護者も参加（集合から一緒）": "together", "保護者も参加（現地集合）": "local" };
 var PARENT_VIEWS = ["home", "attend", "pay", "detail", "schedule", "family"];
 
@@ -667,7 +675,7 @@ function viewHome() {
     '<div class="card-head"><h2>' + m + "月の出欠</h2>" +
     (un.length ? '<span class="pill warn">' + un.length + "人 未回答</span>" : '<span class="pill ok">回答済み</span>') + "</div><div>";
   q.members.forEach(function (c) {
-    var st = c.answer ? '<span class="st ' + c.answer + '">' + (c.answer === "yes" ? I.check : "") + ANS[c.answer] + "</span>" : '<span class="st none">未回答</span>';
+    var st = c.answer ? '<span class="st ' + c.answer + '">' + (c.answer === "yes" ? I.check : "") + esc(ansLabel(c)) + "</span>" : '<span class="st none">未回答</span>';
     att += '<div class="kid-row">' + tagHtml(c.type) + '<span class="n">' + esc(c.name) + "</span>" + st + "</div>";
   });
   att += "</div>";
@@ -710,17 +718,35 @@ function viewAttend() {
       "<span>兄弟姉妹それぞれ「参加」か「欠席」を選んでください。お休みの子も「欠席」を押してください。</span></div></div>";
   }
 
+  if (q.courseEvent && !done) {
+    h += '<section class="card" aria-label="コースについて"><h2 style="margin:0">日帰りか泊まりかを選んでください</h2><div class="course-note">' +
+      "<b>日帰り</b>：1日目だけ参加。15時に大曽根駅で解散します（金山から参加の子も大曽根駅で解散）。<br>" +
+      "<b>泊まり</b>：テントに泊まって、2日目の11時ごろに解散します。参加費 " + yen(q.stayFee) + "（兄弟姉妹で2人目から2,000円引き）。<br>" +
+      "泊まりの子は、寝袋と椅子のセットを " + yen(q.rentalFee) + " でレンタルできます（先着・残り" + q.rentalLeft + "セット）。</div></section>";
+  }
+
   q.members.forEach(function (c) {
     var busy = S.busy["ans:" + c.name];
-    h += '<section class="kid-card' + (!c.answer && !done ? " need" : "") + '" aria-label="' + esc(c.name) + '"><div class="kid-head">' + tagHtml(c.type) +
+    var opts = q.courseEvent
+      ? [["yes", "day", "日帰りで参加"], ["yes", "stay", "泊まりで参加"], ["no", "", ANS.no], ["maybe", "", ANS.maybe]]
+      : [["yes", "", ANS.yes], ["no", "", ANS.no], ["maybe", "", ANS.maybe]];
+    var need = !done && (!c.answer || (q.courseEvent && c.answer === "yes" && !c.course));
+    h += '<section class="kid-card' + (need ? " need" : "") + '" aria-label="' + esc(c.name) + '"><div class="kid-head">' + tagHtml(c.type) +
       '<span class="n">' + esc(c.name) + "</span>" +
-      (c.answer ? '<span class="st ' + c.answer + '">' + ANS[c.answer] + "</span>" : '<span class="st none">未回答</span>') + "</div>" +
-      '<div class="answers" role="group" aria-label="' + esc(c.name) + 'の出欠">' +
-      ["yes", "no", "maybe"].map(function (a) {
-        return '<button type="button" class="ans ' + a + '" data-act="answer" data-name="' + esc(c.name) + '" data-a="' + a + '" aria-pressed="' + (c.answer === a) + '"' +
-          (busy || done ? " disabled" : "") + ">" + ANS[a] + "</button>";
-      }).join("") + "</div>" +
-      '<div class="saving" aria-live="polite">' + (busy ? '<span class="spin"></span> 保存中…' : (c.at ? "回答 " + esc(c.at) : "")) + "</div></section>";
+      (c.answer ? '<span class="st ' + c.answer + '">' + esc(ansLabel(c)) + "</span>" : '<span class="st none">未回答</span>') + "</div>" +
+      '<div class="answers' + (q.courseEvent ? " course" : "") + '" role="group" aria-label="' + esc(c.name) + 'の出欠">' +
+      opts.map(function (o) {
+        var on = c.answer === o[0] && (!o[1] || c.course === o[1]);
+        return '<button type="button" class="ans ' + o[0] + '" data-act="answer" data-name="' + esc(c.name) + '" data-a="' + o[0] + '" data-course="' + o[1] + '" aria-pressed="' + on + '"' +
+          (busy || done ? " disabled" : "") + ">" + o[2] + "</button>";
+      }).join("") + "</div>";
+    if (q.courseEvent && c.answer === "yes" && c.course === "stay") {
+      var full = !c.rental && q.rentalLeft <= 0;
+      h += '<label class="rent' + (full ? " off" : "") + '"><input type="checkbox" data-change="rental" data-name="' + esc(c.name) + '"' +
+        (c.rental ? " checked" : "") + (full || done || S.busy["rent:" + c.name] ? " disabled" : "") + "><span>寝袋＋椅子をレンタルする（" + yen(q.rentalFee) + "）" +
+        (full ? '<span class="small" style="display:block">満数になりました</span>' : "") + "</span></label>";
+    }
+    h += '<div class="saving" aria-live="polite">' + (busy ? '<span class="spin"></span> 保存中…' : (c.at ? "回答 " + esc(c.at) : "")) + "</div></section>";
   });
 
   if (q.parentEvent && !done) {
@@ -762,7 +788,7 @@ function billSummary(q) {
       ? '<span style="text-align:right"><s class="small" style="display:block;color:var(--sub)">参加費 ' + yen(it.base) + "</s><b>" + yen(it.amount) + "</b></span>"
       : "<b>" + yen(it.amount) + "</b>";
     if (it.kind === "child" && it.base === it.amount) price = '<span style="text-align:right"><span class="small" style="display:block;color:var(--sub)">参加費</span><b>' + yen(it.amount) + "</b></span>";
-    h += '<div class="money-row"><span>' + esc(it.kind === "trial" ? it.name + " " + it.count + "人（1人500円）" : it.name + "（" + it.type.toUpperCase() + "）") +
+    h += '<div class="money-row"><span>' + esc(it.kind === "trial" ? it.name + " " + it.count + "人（1人500円）" : it.kind === "rental" ? it.name + " 寝袋・椅子レンタル" : it.name + "（" + it.type.toUpperCase() + (it.course ? "・" + COURSE_LABEL[it.course] : "") + "）") +
       (note.length ? '<span class="small" style="display:block;color:var(--warn)">' + esc(note.join("・")) + "</span>" : "") +
       (it.paid ? '<span class="small" style="display:block;color:var(--green-d)">お支払い済み</span>' : "") +
       "</span>" + price + "</div>";
@@ -806,8 +832,13 @@ function viewPay() {
           (it.paid ? '<div class="money-row" style="color:var(--green-d)"><span>お支払い済み</span></div>' : "") + "</div>";
         return;
       }
-      h += '<div class="bill"><div class="bill-head">' + tagHtml(it.type) + "<b>" + esc(it.name) + "</b>" + (it.paid ? '<span class="pill ok" style="margin-left:auto">支払い済み</span>' : "") + "</div>" +
-        '<div class="money-row sub"><span>参加費</span><span>' + yen(it.base) + "</span></div>" +
+      if (it.kind === "rental") {
+        h += '<div class="bill"><div class="bill-head"><b>' + esc(it.name) + " 寝袋・椅子レンタル</b>" + (it.paid ? '<span class="pill ok" style="margin-left:auto">支払い済み</span>' : "") + "</div>" +
+          '<div class="money-row strong"><span>小計</span><span>' + yen(it.amount) + "</span></div></div>";
+        return;
+      }
+      h += '<div class="bill"><div class="bill-head">' + tagHtml(it.type) + "<b>" + esc(it.name) + "</b>" + (it.course ? '<span class="small">' + COURSE_LABEL[it.course] + "</span>" : "") + (it.paid ? '<span class="pill ok" style="margin-left:auto">支払い済み</span>' : "") + "</div>" +
+        '<div class="money-row sub"><span>参加費' + (it.course ? "（" + COURSE_LABEL[it.course] + "）" : "") + '</span><span>' + yen(it.base) + "</span></div>" +
         (it.sibling ? '<div class="money-row disc"><span>兄弟割</span><span>−' + yen(it.sibling) + "</span></div>" : "") +
         (it.jumpup ? '<div class="money-row disc"><span>教室割</span><span>−' + yen(it.jumpup) + "</span></div>" : "") +
         (it.parent ? '<div class="money-row disc"><span>保護者参加割</span><span>−' + yen(it.parent) + "</span></div>" : "") +
@@ -995,20 +1026,22 @@ var ACTIONS = {
   openMonth: function (el) { S.month = Number(el.dataset.m); S.justPaid = false; go("home"); },
 
   answer: async function (el) {
-    var name = el.dataset.name, a = el.dataset.a, m = S.month;
+    var name = el.dataset.name, a = el.dataset.a, course = el.dataset.course || "", m = S.month;
     var q = quote(m), mem = q.members.filter(function (x) { return x.name === name; })[0];
-    if (!mem || S.busy["ans:" + name] || mem.answer === a) return;
-    var prev = mem.answer;
+    if (!mem || S.busy["ans:" + name] || (mem.answer === a && (mem.course || "") === course)) return;
+    var prev = mem.answer, prevCourse = mem.course;
     mem.answer = a;
+    if (q.courseEvent) mem.course = course;
     S.busy["ans:" + name] = true;
     render();
     try {
-      var r = await api("answer", { month: m, childName: name, answer: a });
+      var r = await api("answer", { month: m, childName: name, answer: a, course: course });
       D().quotes[m] = r.quote;
       saveBoot();
       if (a === "no" && withinDays(m, 7)) setTimeout(showLineModal, 50);
     } catch (err) {
       mem.answer = prev;
+      mem.course = prevCourse;
       toast(err.message);
     } finally {
       delete S.busy["ans:" + name];
@@ -1144,6 +1177,14 @@ var ACTIONS = {
 };
 
 var CHANGES = {
+  rental: async function (el) {
+    var name = el.dataset.name, m = S.month;
+    S.busy["rent:" + name] = true;
+    try { var r = await api("rental", { month: m, childName: name, on: el.checked }); D().quotes[m] = r.quote; saveBoot(); }
+    catch (err) { toast(err.message); }
+    delete S.busy["rent:" + name];
+    render();
+  },
   parentAnswer: async function (el) {
     var m = S.month;
     try { var r = await api("parent_answer", { month: m, answer: el.value }); D().quotes[m] = r.quote; saveBoot(); }
@@ -1368,7 +1409,10 @@ function adminOverview(d) {
     '<div class="tile"><small>検討中</small><b style="color:var(--warn)">' + c.maybe + "</b></div>" +
     '<div class="tile' + (c.none ? " warn" : "") + '"><small>未回答</small><b style="color:var(--warn)">' + c.none + "</b></div>" +
     '<div class="tile"><small>支払い済み</small><b>' + c.paidPeople + "<span> / " + c.going + "人</span></b></div>" +
-    '<div class="tile"><small>未払い</small><b>' + Number(c.unpaidAmount).toLocaleString("ja-JP") + "<span>円</span></b></div></div>";
+    '<div class="tile"><small>未払い</small><b>' + Number(c.unpaidAmount).toLocaleString("ja-JP") + "<span>円</span></b></div>" +
+    (c.courseEvent ? '<div class="tile"><small>日帰り</small><b>' + c.day + "<span>人</span></b></div>" +
+      '<div class="tile"><small>泊まり</small><b>' + c.stay + "<span>人</span></b></div>" +
+      '<div class="tile"><small>レンタル</small><b>' + c.rental + "<span> / " + c.rentalMax + "セット</span></b></div>" : "") + "</div>";
 
   var rows = adminRows();
   var tabs = [["all", "全員", rows.length], ["none", "未回答", rows.filter(function (r) { return !r.answer; }).length],
@@ -1389,7 +1433,7 @@ function adminOverview(d) {
   table += '<div class="tscroll"><table><thead><tr><th scope="col">お名前</th><th scope="col">クラス</th><th scope="col">区分</th><th scope="col">出欠</th><th scope="col">お支払い</th><th scope="col">家庭からの連絡</th><th scope="col"><span class="sr">操作</span></th></tr></thead><tbody>';
   if (!shown.length) table += '<tr><td colspan="7" style="text-align:center;color:var(--sub);padding:28px">該当するお子さまはいません</td></tr>';
   shown.forEach(function (r) {
-    var ans = r.answer === "yes" ? '<span class="pill ok">参加</span>' : r.answer === "no" ? '<span class="pill red">欠席</span>' : r.answer === "maybe" ? '<span class="pill warn">検討中</span>' : '<span class="pill line" style="border-color:var(--warn-b);color:var(--warn)">未回答</span>';
+    var ans = r.answer === "yes" ? '<span class="pill ok">参加' + (r.course ? "・" + COURSE_LABEL[r.course] : "") + "</span>" + (r.rental ? "<small>レンタルあり</small>" : "") : r.answer === "no" ? '<span class="pill red">欠席</span>' : r.answer === "maybe" ? '<span class="pill warn">検討中</span>' : '<span class="pill line" style="border-color:var(--warn-b);color:var(--warn)">未回答</span>';
     var pay = r.legacy ? '<span class="small">以前の方法</span>' : r.answer === "yes" ? (r.paid ? '<b style="color:var(--green-d);font-size:13px">済 ' + yen(r.amount) + "</b>" : '<b style="color:var(--warn);font-size:13px">未払い ' + yen(r.amount) + "</b>") : '<span class="small">—</span>';
     if (r.trial) pay += "<small>体験参加 " + r.trial + "人</small>";
     if (r.refundCheck) pay += '<small style="color:var(--red)">支払い後に欠席あり</small>';
@@ -1593,7 +1637,8 @@ function checkBody(d) {
         '</h2><span class="small" style="font-size:13px">' + k + " / " + kids.length + "人</span></div>" : "") +
       kids.map(function (c) {
         return '<label class="check-kid' + (c.checked ? " on" : "") + '"><input type="checkbox" data-change="staffCheck" data-name="' + esc(c.name) + '"' + (c.checked ? " checked" : "") + ">" +
-          '<span class="n"><b>' + esc(c.name) + '</b><span class="small">' + esc(c.type.toUpperCase()) + "</span></span>" +
+          '<span class="n"><b>' + esc(c.name) + '</b><span class="small">' + esc(c.type.toUpperCase()) +
+          (c.course ? "・" + COURSE_LABEL[c.course] + (c.rental ? "（レンタル）" : "") : "") + "</span></span>" +
           (c.checked ? '<b style="font-size:13px;color:var(--green-d)">' + esc(c.at) + "</b>" : '<span class="small" style="font-size:13px">まだ</span>') + "</label>";
       }).join("") + "</section>";
   });
