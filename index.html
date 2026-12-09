@@ -127,6 +127,17 @@ img{display:block}
 .rent{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
 .rent input{width:22px;height:22px;flex:none}
 .rent.off{opacity:.55}
+/* 準備の質問 */
+.prep{display:flex;flex-direction:column;gap:16px}
+.prep h1{margin:0;font-family:var(--round);font-size:23px;line-height:1.4}
+.prep-bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
+.prep-bar div{height:100%;background:var(--green)}
+.prep-read{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;font-size:17px;line-height:1.8;font-weight:700;white-space:pre-line}
+.prep-opt{min-height:64px;border-radius:14px;border:2px solid var(--green);background:var(--surface);font-size:18px;font-weight:700;text-align:left;padding:0 20px}
+.prep-opt[aria-pressed="true"]{background:var(--green);color:#fff}
+.prep textarea{font-size:17px;line-height:1.6;padding:12px 14px;border-width:2px;border-radius:14px}
+.prep .must{margin:0;font-size:14px;font-weight:700;color:var(--warn-d)}
+.prep-ans{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.6;white-space:pre-line}
 .saving{font-size:12px;color:var(--sub);min-height:18px}
 textarea,input[type=text],input[type=password],select{width:100%;border:1px solid var(--field);border-radius:10px;background:var(--surface);font-size:16px}
 input[type=text],input[type=password],select{height:48px;padding:0 12px}
@@ -343,7 +354,9 @@ var S = {
   session: null, data: null, month: null, busy: {}, justPaid: false,
   login: { step: "class", classId: "kanayama", names: [], classToken: "", error: "" },
   admin: { data: null, month: null, tab: "all", cls: "all", section: "overview", newsCls: "all" },
-  staff: { data: null, group: "", classId: "", month: null, timer: null, syncedAt: "" }
+  staff: { data: null, group: "", classId: "", month: null, timer: null, syncedAt: "" },
+  prep: { data: null, month: null, part: null, step: 0, ans: {}, busy: false },
+  adminPrep: { data: null, month: null }
 };
 var $app = document.getElementById("app");
 
@@ -1088,6 +1101,7 @@ var ACTIONS = {
     S.admin.section = el.dataset.s; renderAdmin();
     if (el.dataset.s === "check") loadAdminCheck();
     if (el.dataset.s === "pins") loadAdminPins();
+    if (el.dataset.s === "prep") loadAdminPrep();
   },
   pinIssueMissing: async function (el) {
     if (!confirm("暗証番号が未発行の家庭すべてに番号を発行します。よろしいですか？")) return;
@@ -1177,7 +1191,39 @@ var ACTIONS = {
   // 引率スタッフ
   staffGroup: function (el) { S.staff.group = el.dataset.g; rerenderCheck(); },
   staffReload: function () { loadStaff(); },
-  staffTab: function (el) { S.staff.tab = el.dataset.t; renderStaff(); window.scrollTo(0, 0); }
+  staffTab: function (el) { S.staff.tab = el.dataset.t; renderStaff(); window.scrollTo(0, 0); if (el.dataset.t === "prep" && !S.prep.data) loadPrep(); },
+
+  // 準備の質問
+  prepWho: function (el) { store("kusuka_staff_name", el.dataset.n); S.prep.data = null; renderStaff(); loadPrep(); },
+  prepWhoReset: function () { store("kusuka_staff_name"); S.prep.part = null; renderStaff(); },
+  prepPart: function (el) {
+    var P = S.prep, part = Number(el.dataset.p);
+    P.part = part; P.step = 0; P.ans = Object.assign({}, P.data.mine[part] || {});
+    renderStaff(); window.scrollTo(0, 0);
+  },
+  prepExit: function () { S.prep.part = null; renderStaff(); },
+  prepBack: function () {
+    var P = S.prep, qs = prepList();
+    prepKeepText();
+    var i = P.step - 1;
+    while (i > 0 && prepSkipped(qs, i)) i--;
+    P.step = Math.max(0, i); renderStaff(); window.scrollTo(0, 0);
+  },
+  prepPick: function (el) {
+    var P = S.prep, q = prepList()[P.step];
+    if (P.busy) return;
+    P.ans[q.no] = el.dataset.v; renderStaff();
+    setTimeout(prepForward, 260);
+  },
+  prepNext: function () {
+    var P = S.prep, q = prepList()[P.step];
+    if (q.kind === "text") {
+      prepKeepText();
+      if (!String(P.ans[q.no] || "").trim()) { toast("書くと次に進めます"); return; }
+    }
+    prepForward();
+  },
+  adminPrepCopy: function () { copyText(adminPrepText(), "回答をコピーしました"); }
 };
 
 var CHANGES = {
@@ -1208,6 +1254,8 @@ var CHANGES = {
     if (u) u.value = el.value ? "クスカ " + el.value : "";
   },
   staffMonth: function (el) { S.staff.month = Number(el.value); loadStaff(); },
+  prepMonth: function (el) { S.prep.month = Number(el.value); S.prep.data = null; S.prep.part = null; renderStaff(); loadPrep(); },
+  adminPrepMonth: function (el) { S.adminPrep.month = Number(el.value); loadAdminPrep(); },
   staffCheck: async function (el) {
     var name = el.dataset.name, checked = el.checked;
     var list = (S.staff.data || S.adminCheck.data).children;
@@ -1321,6 +1369,15 @@ document.addEventListener("change", function (e) {
   var fn = CHANGES[el.dataset.change];
   if (fn) fn(el, e);
 });
+document.addEventListener("input", function (e) {
+  if (e.target.id !== "prepText") return;
+  var btn = document.getElementById("prepNextBtn");
+  if (!btn || S.prep.busy) return;
+  var empty = !e.target.value.trim(), last = btn.dataset.last === "1";
+  btn.disabled = empty;
+  btn.className = "btn " + (empty ? "btn-off" : "btn-primary");
+  btn.textContent = empty ? (last ? "書くと送れます" : "書くと進めます") : (last ? "送る" : "次へ");
+});
 document.addEventListener("submit", function (e) {
   var fn = SUBMITS[e.target.dataset.form];
   if (fn) { e.preventDefault(); fn(e.target); }
@@ -1370,7 +1427,7 @@ function adminShell(main, reqCount) {
   var sec = S.admin.section;
   var b = function (id, label, extra) { return '<button type="button" data-act="adminSection" data-s="' + id + '"' + (sec === id ? ' aria-current="page"' : "") + ">" + label + (extra || "") + "</button>"; };
   return '<div class="admin"><aside class="side"><div class="side-logo"><img src="kusuka-logo-white.png" alt="クスカ KIDS SMALL CAMP"><small>管理画面</small></div>' +
-    '<nav class="side-nav" aria-label="管理メニュー">' + b("overview", "出欠・お支払い") + b("requests", "兄弟の申請", reqCount ? '<span class="badge">' + reqCount + "</span>" : "") + b("pins", "暗証番号") + b("check", "当日チェック") + "</nav>" +
+    '<nav class="side-nav" aria-label="管理メニュー">' + b("overview", "出欠・お支払い") + b("requests", "兄弟の申請", reqCount ? '<span class="badge">' + reqCount + "</span>" : "") + b("pins", "暗証番号") + b("check", "当日チェック") + b("prep", "先生の回答") + "</nav>" +
     '<button class="link-sub" type="button" data-act="logout">ログアウト</button></aside><main class="amain">' + main + "</main></div>";
 }
 
@@ -1387,6 +1444,7 @@ function renderAdmin() {
   if (A.section === "requests") main = adminRequests(d);
   else if (A.section === "pins") main = adminPins();
   else if (A.section === "check") main = adminCheck();
+  else if (A.section === "prep") main = adminPrep();
   else main = adminOverview(d);
   $app.innerHTML = adminShell(main, d.requests.length);
 }
@@ -1589,7 +1647,7 @@ function startStaffPolling() {
     if (document.hidden || !S.session || S.session.role !== "staff" || S.staff.syncState) return;
     try {
       var fresh = await api("staff_list", { month: S.staff.month });
-      S.staff.data = fresh; S.staff.syncedAt = nowHM(); if ((S.staff.tab || "check") !== "photo") renderStaff();
+      S.staff.data = fresh; S.staff.syncedAt = nowHM(); if (["photo", "prep"].indexOf(S.staff.tab || "check") < 0) renderStaff();
     } catch (e) {}
   }, 30000);
 }
@@ -1742,6 +1800,177 @@ function resumeBody(d) {
   return h;
 }
 
+// =============================================================
+// 準備の質問（先生が次回の活動に向けて、1問ずつ答える）
+// =============================================================
+function prepName() { return load("kusuka_staff_name") || ""; }
+function prepList() { var P = S.prep; return (P.data && P.data.parts[P.part]) || []; }
+// 1つ前の答えが「出さない条件」と同じなら、その質問は飛ばす
+function prepSkipped(qs, i) {
+  var q = qs[i];
+  if (!q || !q.skipIf || i === 0) return false;
+  var prev = qs[i - 1];
+  return !prepSkipped(qs, i - 1) && String(S.prep.ans[prev.no] || "") === q.skipIf;
+}
+function prepKeepText() {
+  var el = document.getElementById("prepText"), q = prepList()[S.prep.step];
+  if (el && q) S.prep.ans[q.no] = el.value;
+}
+async function loadPrep() {
+  var P = S.prep;
+  try {
+    var params = { teacher: prepName() };
+    if (P.month) params.month = P.month;
+    P.data = await api("prep_get", params);
+    P.month = P.data.month;
+    if (prepName() && !P.data.teachers.some(function (t) { return t.name === prepName(); })) store("kusuka_staff_name");
+  } catch (err) { if (S.session) toast(err.message); P.data = P.data || { months: [], teachers: [], parts: {}, mine: {}, done: {} }; }
+  if (S.session && S.session.role === "staff" && S.staff.tab === "prep") renderStaff();
+}
+function prepForward() {
+  var P = S.prep, qs = prepList();
+  var i = P.step + 1;
+  while (i < qs.length && prepSkipped(qs, i)) i++;
+  if (i < qs.length) { P.step = i; renderStaff(); window.scrollTo(0, 0); return; }
+  prepSend();
+}
+async function prepSend() {
+  var P = S.prep, qs = prepList();
+  if (P.busy) return;
+  P.busy = true; renderStaff();
+  var answers = qs.filter(function (q, i) { return q.kind !== "read" && !prepSkipped(qs, i); })
+    .map(function (q) { return { no: q.no, answer: String(P.ans[q.no] || "").trim() }; });
+  try {
+    await api("prep_submit", { month: P.month, part: P.part, teacher: prepName(), answers: answers });
+    P.sent = P.part; P.part = null; P.data = null;
+    renderStaff(); loadPrep();
+  } catch (err) { toast(err.message); }
+  P.busy = false;
+  if (S.staff.tab === "prep") renderStaff();
+}
+function prepBody() {
+  var P = S.prep, d = P.data;
+  if (!d) return '<div class="small"><span class="spin"></span> 読み込み中…</div>';
+  if (!d.months.length) return '<section class="card"><p class="muted">まだ質問は届いていません。</p></section>';
+  var who = prepName();
+  if (!who) {
+    return '<div class="prep"><h1>あなたはどの先生ですか？</h1><p class="muted">えらぶと次に進みます。次からは聞きません。</p>' +
+      d.teachers.map(function (t) {
+        return '<button type="button" class="prep-opt" data-act="prepWho" data-n="' + esc(t.name) + '">' + esc(t.name) +
+          (t.group ? '<span class="small" style="margin-left:10px">' + esc(t.group) + "</span>" : "") + "</button>";
+      }).join("") + "</div>";
+  }
+  var me = d.teachers.filter(function (t) { return t.name === who; })[0] || { name: who, group: "" };
+  var title = d.month + "月（" + (d.labels[d.month] || "") + "）の活動";
+
+  // 部の一覧
+  if (!P.part) {
+    var h = '<div class="prep">';
+    if (d.months.length > 1) {
+      h += '<div><label class="f" for="prepMonth">どの月の準備？</label><select id="prepMonth" data-change="prepMonth">' + d.months.map(function (m) {
+        return '<option value="' + m + '"' + (m === d.month ? " selected" : "") + ">" + m + "月（" + esc(d.labels[m] || "") + "）</option>";
+      }).join("") + "</select></div>";
+    }
+    h += '<div class="title"><span class="eyebrow">次回の活動の準備</span><h1>' + esc(title) + '</h1><span class="s">' + esc(me.name) + (me.group ? "・" + esc(me.group) + "担当" : "") + "</span></div>";
+    if (P.sent) h += '<div class="news" style="background:#e7f1ea;border:1px solid var(--green);color:var(--ink)">' + I.check +
+      "<div><b>第" + P.sent + "部を送りました。ありがとうございます</b><span>" + (P.sent === 1 ? "みんなの回答をたいき先生がまとめます。第2部の質問は、まとめのあとに届きます。" : "たいき先生に届きました。") + "</span></div></div>";
+    [1, 2].forEach(function (part) {
+      var qs = d.parts[part] || [], done = d.done[part];
+      h += '<section class="card"><div class="card-head"><h2>第' + part + "部</h2>" +
+        (!qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
+      if (!qs.length) h += '<p class="muted">' + (part === 2 ? "第1部のまとめができたら、ここに質問が届きます。" : "質問が届くまでお待ちください。") + "</p>";
+      else if (done) {
+        qs.forEach(function (q) {
+          var a = d.mine[part][q.no];
+          if (q.kind !== "read" && a) h += '<div class="prep-ans"><span class="small">' + esc(q.q) + "</span><b>" + esc(a) + "</b></div>";
+        });
+        h += '<button type="button" class="btn btn-outline" data-act="prepPart" data-p="' + part + '">答え直す</button>';
+      } else {
+        h += '<p class="muted">' + qs.length + '問・1〜2分で終わります。</p><button type="button" class="btn btn-primary" data-act="prepPart" data-p="' + part + '">答える</button>';
+      }
+      h += "</section>";
+    });
+    return h + '<button type="button" class="link" style="align-self:center" data-act="prepWhoReset">' + esc(me.name) + "ではない場合はこちら</button></div>";
+  }
+
+  // 1問ずつ
+  var qs = prepList(), q = qs[P.step];
+  var shown = qs.filter(function (x, i) { return !prepSkipped(qs, i); });
+  var pos = shown.indexOf(q) + 1, last = pos === shown.length;
+  var a = P.ans[q.no] === undefined ? "" : String(P.ans[q.no]);
+  var w = '<div class="prep"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small" style="font-size:13px">' + esc(title) + "｜第" + P.part + '部</span><b style="font-size:14px">' + pos + " / " + shown.length + "</b></div>" +
+    '<div class="prep-bar"><div style="width:' + Math.round((pos - 1) / shown.length * 100) + '%"></div></div>';
+  if (q.kind === "read") {
+    w += "<h1>" + esc(q.q) + '</h1><p class="prep-read">' + esc(q.body) + "</p>" +
+      '<button type="button" class="btn btn-primary" style="min-height:60px;font-size:17px" data-act="prepNext"' + (P.busy ? " disabled" : "") + ">" + (P.busy ? "送っています…" : "読みました") + "</button>";
+  } else if (q.kind === "choice") {
+    w += "<h1>" + esc(q.q) + '</h1><p class="muted">えらぶと次に進みます。</p>' + q.options.map(function (o) {
+      return '<button type="button" class="prep-opt" data-act="prepPick" data-v="' + esc(o) + '" aria-pressed="' + (a === o) + '"' + (P.busy ? " disabled" : "") + ">" + esc(o) + "</button>";
+    }).join("");
+  } else {
+    var empty = !a.trim();
+    w += '<h1><label for="prepText">' + esc(q.q) + '</label></h1><p class="must">' + (last ? "さいごの質問です。書くと送れます。" : "書くと次に進めます。") + "</p>" +
+      '<textarea id="prepText" rows="5" maxlength="1000" placeholder="' + esc(q.body) + '">' + esc(a) + "</textarea>" +
+      '<button type="button" id="prepNextBtn" class="btn ' + (empty ? "btn-off" : "btn-primary") + '" style="min-height:60px;font-size:17px" data-act="prepNext" data-last="' + (last ? 1 : 0) + '"' + (empty || P.busy ? " disabled" : "") + ">" +
+      (P.busy ? "送っています…" : empty ? (last ? "書くと送れます" : "書くと進めます") : (last ? "送る" : "次へ")) + "</button>";
+  }
+  w += '<div style="display:flex;justify-content:space-between">' +
+    (P.step > 0 ? '<button type="button" class="link" data-act="prepBack">もどる</button>' : "<span></span>") +
+    '<button type="button" class="link" data-act="prepExit">やめる</button></div></div>';
+  return w;
+}
+
+// 管理者：先生の回答
+async function loadAdminPrep() {
+  var A = S.adminPrep;
+  A.data = null; renderAdmin();
+  try { A.data = await api("admin_prep", A.month ? { month: A.month } : {}); A.month = A.data.month; }
+  catch (err) { toast(err.message); A.data = { months: [], teachers: [], parts: {}, answers: [], labels: {} }; }
+  renderAdmin();
+}
+function adminPrepText() {
+  var d = S.adminPrep.data, out = [d.month + "月の準備の質問・先生の回答"];
+  [1, 2].forEach(function (part) {
+    var qs = (d.parts[part] || []).filter(function (q) { return q.kind !== "read"; });
+    if (!qs.length) return;
+    out.push("", "【第" + part + "部】");
+    qs.forEach(function (q) {
+      out.push("", "■ " + q.q);
+      d.answers.filter(function (a) { return a.part === part && a.no === q.no; }).forEach(function (a) {
+        out.push("・" + a.teacher + (a.group ? "（" + a.group + "）" : "") + "：" + a.a);
+      });
+    });
+  });
+  return out.join("\n");
+}
+function adminPrep() {
+  var d = S.adminPrep.data;
+  var h = '<div class="atop"><div><h1>先生の回答</h1><div class="small" style="font-size:14px">次回の活動に向けた「準備の質問」の回答です</div></div>';
+  if (!d) return h + '</div><div class="small"><span class="spin"></span> 読み込み中…</div>';
+  if (!d.months.length) return h + '</div><section class="card"><p class="muted">「準備の質問」シートに質問がまだありません。</p></section>';
+  h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select data-change="adminPrepMonth" aria-label="月" style="width:auto">' + d.months.map(function (m) {
+    return '<option value="' + m + '"' + (m === d.month ? " selected" : "") + ">" + m + "月（" + esc(d.labels[m] || "") + "）</option>";
+  }).join("") + '</select><button type="button" class="btn btn-outline btn-sm" data-act="adminPrepCopy">回答をコピー</button></div></div>';
+  [1, 2].forEach(function (part) {
+    var qs = d.parts[part] || [];
+    if (!qs.length) return;
+    var answered = {};
+    d.answers.forEach(function (a) { if (a.part === part) answered[a.teacher] = a.at; });
+    var notYet = d.teachers.filter(function (t) { return !answered[t.name]; }).map(function (t) { return t.name; });
+    h += '<section class="card" style="max-width:760px"><div class="card-head"><h2>第' + part + "部</h2>" +
+      (notYet.length ? '<span class="pill warn">まだ：' + esc(notYet.join("・")) + "</span>" : '<span class="pill ok">全員回答済み</span>') + "</div>";
+    qs.filter(function (q) { return q.kind !== "read"; }).forEach(function (q) {
+      var list = d.answers.filter(function (a) { return a.part === part && a.no === q.no; });
+      h += '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line2);padding-top:12px"><b style="font-size:15px">' + esc(q.q) + "</b>" +
+        (list.length ? list.map(function (a) {
+          return '<div class="prep-ans"><span class="small">' + esc(a.teacher) + (a.group ? "・" + esc(a.group) : "") + "</span><span>" + esc(a.a) + "</span></div>";
+        }).join("") : '<span class="small">まだ回答がありません</span>') + "</div>";
+    });
+    h += "</section>";
+  });
+  return h;
+}
+
 function renderStaff() {
   var d = S.staff.data;
   if (!d) return renderStaffLoading();
@@ -1750,8 +1979,9 @@ function renderStaff() {
     return '<option value="' + e.month + '"' + (e.month === d.month ? " selected" : "") + ">" + e.month + "月（" + esc(e.label) + "）</option>";
   }).join("");
   var monthSel = '<div><label class="f" for="stMonth">対象の月</label><select id="stMonth" data-change="staffMonth">' + monthOpts + "</select></div>";
-  var titles = { check: "当日チェック", resume: "活動レジュメ", photo: "撮影ルール" };
+  var titles = { check: "当日チェック", resume: "活動レジュメ", prep: "準備", photo: "撮影ルール" };
   var body = tab === "photo" ? photoRulesBody() :
+    tab === "prep" ? prepBody() :
     tab === "resume" ? monthSel + resumeBody(d) :
     monthSel + checkBody(d) +
     '<div class="small" style="text-align:center">' + (S.staff.syncState === "saving" ? '<span class="spin"></span> 保存中…' : "ほかのスタッフのチェックも30秒ごとに反映・最終 " + esc(S.staff.syncedAt)) +
@@ -1760,7 +1990,7 @@ function renderStaff() {
     '<img src="kusuka-mark-white.png" alt="クスカ" style="height:16px;width:auto;align-self:flex-start">' +
     '<b style="font-family:var(--round);font-size:18px">' + titles[tab] + '</b><span style="font-size:12px;color:var(--on-dark)">' + esc(CLASSES[d.classId].label) + "・" + esc(d.dateLabel) + "</span></div>" +
     '<button class="link-sub" type="button" data-act="logout">ログアウト</button></header>' +
-    '<nav class="stabs" aria-label="引率スタッフのページ">' + ["check", "resume", "photo"].map(function (t) {
+    '<nav class="stabs" aria-label="引率スタッフのページ">' + ["check", "resume", "prep", "photo"].map(function (t) {
       return '<button type="button" data-act="staffTab" data-t="' + t + '" aria-pressed="' + (tab === t) + '">' + titles[t] + "</button>";
     }).join("") + "</nav>" +
     '<main class="main">' + body + "</main></div>";
