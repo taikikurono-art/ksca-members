@@ -721,7 +721,7 @@ function viewAttend() {
   if (q.courseEvent && !done) {
     h += '<section class="card" aria-label="コースについて"><h2 style="margin:0">日帰りか泊まりかを選んでください</h2><div class="course-note">' +
       "<b>日帰り</b>：1日目だけ参加。15時に大曽根駅で解散します（金山から参加の子も大曽根駅で解散）。<br>" +
-      "<b>泊まり</b>：テントに泊まって、2日目の11時ごろに解散します。参加費 " + yen(q.stayFee) + "（兄弟姉妹で2人目から2,000円引き）。<br>" +
+      "<b>泊まり</b>：テントに泊まって、2日目の11時ごろに解散します。参加費 " + yen(q.stayFee) + "（兄弟割・教室割はいつもどおり）。<br>" +
       "泊まりの子は、寝袋と椅子のセットを " + yen(q.rentalFee) + " でレンタルできます（先着・残り" + q.rentalLeft + "セット）。</div></section>";
   }
 
