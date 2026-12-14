@@ -136,6 +136,8 @@ img{display:block}
 .prep-opt{min-height:64px;border-radius:14px;border:2px solid var(--green);background:var(--surface);font-size:18px;font-weight:700;text-align:left;padding:0 20px}
 .prep-opt[aria-pressed="true"]{background:var(--green);color:#fff}
 .prep textarea{font-size:17px;line-height:1.6;padding:12px 14px;border-width:2px;border-radius:14px}
+.prep-count{margin:-8px 0 0;text-align:right;font-size:15px;font-weight:700;color:var(--sub)}
+.prep-count.full{color:var(--warn-d)}
 .prep .must{margin:0;font-size:14px;font-weight:700;color:var(--warn-d)}
 .prep-ans{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.6;white-space:pre-line}
 .saving{font-size:12px;color:var(--sub);min-height:18px}
@@ -1373,6 +1375,8 @@ document.addEventListener("input", function (e) {
   if (e.target.id !== "prepText") return;
   var btn = document.getElementById("prepNextBtn");
   if (!btn || S.prep.busy) return;
+  var cnt = document.getElementById("prepCount");
+  if (cnt) { var mx = Number(cnt.dataset.max); cnt.textContent = prepCountText(e.target.value, mx); cnt.classList.toggle("full", e.target.value.length >= mx); }
   var empty = !e.target.value.trim(), last = btn.dataset.last === "1";
   btn.disabled = empty;
   btn.className = "btn " + (empty ? "btn-off" : "btn-primary");
@@ -1812,6 +1816,9 @@ function prepSkipped(qs, i) {
   var prev = qs[i - 1];
   return !prepSkipped(qs, i - 1) && String(S.prep.ans[prev.no] || "") === q.skipIf;
 }
+// 質問文に「（100字まで）」と書くと、その字数で止まる（書かなければ1000字まで）
+function prepMax(q) { var m = String(q.q || "").match(/(\d+)\s*字まで/); return m ? Number(m[1]) : 1000; }
+function prepCountText(v, max) { var n = String(v || "").length; return n + " / " + max + "字" + (n >= max ? "（ここまでです）" : ""); }
 function prepKeepText() {
   var el = document.getElementById("prepText"), q = prepList()[S.prep.step];
   if (el && q) S.prep.ans[q.no] = el.value;
@@ -1908,9 +1915,10 @@ function prepBody() {
       return '<button type="button" class="prep-opt" data-act="prepPick" data-v="' + esc(o) + '" aria-pressed="' + (a === o) + '"' + (P.busy ? " disabled" : "") + ">" + esc(o) + "</button>";
     }).join("");
   } else {
-    var empty = !a.trim();
+    var empty = !a.trim(), max = prepMax(q);
     w += '<h1><label for="prepText">' + esc(q.q) + '</label></h1><p class="must">' + (last ? "さいごの質問です。書くと送れます。" : "書くと次に進めます。") + "</p>" +
-      '<textarea id="prepText" rows="5" maxlength="1000" placeholder="' + esc(q.body) + '">' + esc(a) + "</textarea>" +
+      '<textarea id="prepText" rows="5" maxlength="' + max + '" placeholder="' + esc(q.body) + '">' + esc(a) + "</textarea>" +
+      (max < 1000 ? '<p id="prepCount" class="prep-count" data-max="' + max + '">' + prepCountText(a, max) + "</p>" : "") +
       '<button type="button" id="prepNextBtn" class="btn ' + (empty ? "btn-off" : "btn-primary") + '" style="min-height:60px;font-size:17px" data-act="prepNext" data-last="' + (last ? 1 : 0) + '"' + (empty || P.busy ? " disabled" : "") + ">" +
       (P.busy ? "送っています…" : empty ? (last ? "書くと送れます" : "書くと進めます") : (last ? "送る" : "次へ")) + "</button>";
   }
