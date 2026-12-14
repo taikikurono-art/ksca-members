@@ -255,6 +255,10 @@ label.f{font-size:13px;font-weight:700;display:block;margin-bottom:6px}
 .stabs{display:flex;gap:6px;background:var(--dark);padding:0 14px 12px}
 .stabs button{flex:1;min-height:44px;border-radius:22px;border:1px solid var(--dark-2);background:transparent;color:var(--on-dark);font-size:13px;font-weight:700;white-space:nowrap}
 .stabs button[aria-pressed="true"]{background:#fff;border-color:#fff;color:var(--dark)}
+.stabs button{position:relative}
+.tdot{position:absolute;top:-3px;right:2px;width:11px;height:11px;border-radius:50%;background:#e03b2f;box-shadow:0 0 0 2px var(--dark)}
+.stabs button[aria-pressed="true"] .tdot{box-shadow:0 0 0 2px #fff}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .steps li{display:flex;flex-direction:column;gap:2px;border-radius:12px;background:var(--bg);padding:12px 14px}
 .steps li.must{background:var(--warn-s);border:2px solid var(--warn-b)}
@@ -1201,20 +1205,31 @@ var ACTIONS = {
   prepPart: function (el) {
     var P = S.prep, part = Number(el.dataset.p);
     P.part = part; P.step = 0; P.ans = Object.assign({}, P.data.mine[part] || {});
+    var dr = load(prepDraftKey(part));
+    if (dr && dr.ans) {
+      P.ans = Object.assign(P.ans, dr.ans);
+      P.step = Math.min(Number(dr.step) || 0, Math.max(0, prepList().length - 1));
+      toast("前の続きから再開します");
+    }
     renderStaff(); window.scrollTo(0, 0);
   },
-  prepExit: function () { S.prep.part = null; renderStaff(); },
+  prepRestart: function (el) { store(prepDraftKey(Number(el.dataset.p))); ACTIONS.prepPart(el); },
+  prepExit: function () {
+    prepKeepText(); prepSaveDraft();
+    S.prep.part = null; renderStaff(); window.scrollTo(0, 0);
+    toast("ここまでの答えを保存しました。続きはいつでも答えられます");
+  },
   prepBack: function () {
     var P = S.prep, qs = prepList();
     prepKeepText();
     var i = P.step - 1;
     while (i > 0 && prepSkipped(qs, i)) i--;
-    P.step = Math.max(0, i); renderStaff(); window.scrollTo(0, 0);
+    P.step = Math.max(0, i); prepSaveDraft(); renderStaff(); window.scrollTo(0, 0);
   },
   prepPick: function (el) {
     var P = S.prep, q = prepList()[P.step];
     if (P.busy) return;
-    P.ans[q.no] = el.dataset.v; renderStaff();
+    P.ans[q.no] = el.dataset.v; prepSaveDraft(); renderStaff();
     setTimeout(prepForward, 260);
   },
   prepNext: function () {
@@ -1373,6 +1388,7 @@ document.addEventListener("change", function (e) {
 });
 document.addEventListener("input", function (e) {
   if (e.target.id !== "prepText") return;
+  prepKeepText(); prepSaveDraft();
   var btn = document.getElementById("prepNextBtn");
   if (!btn || S.prep.busy) return;
   var cnt = document.getElementById("prepCount");
@@ -1642,6 +1658,7 @@ async function loadStaff() {
     S.staff.syncedAt = nowHM();
     renderStaff();
     startStaffPolling();
+    if (!S.prep.data) loadPrep();
   } catch (err) { if (S.session) toast(err.message); }
 }
 
@@ -1823,6 +1840,13 @@ function prepKeepText() {
   var el = document.getElementById("prepText"), q = prepList()[S.prep.step];
   if (el && q) S.prep.ans[q.no] = el.value;
 }
+// 途中保存：答えと今の質問の番号を、この端末に残しておく（先生・月・部ごと）
+function prepDraftKey(part) { return "kusuka_prep_draft_" + prepName() + "_" + S.prep.month + "_" + (part || S.prep.part); }
+function prepSaveDraft() {
+  var P = S.prep;
+  if (!P.part || !prepName()) return;
+  store(prepDraftKey(), { step: P.step, ans: P.ans, at: Date.now() });
+}
 async function loadPrep() {
   var P = S.prep;
   try {
@@ -1832,13 +1856,13 @@ async function loadPrep() {
     P.month = P.data.month;
     if (prepName() && !P.data.teachers.some(function (t) { return t.name === prepName(); })) store("kusuka_staff_name");
   } catch (err) { if (S.session) toast(err.message); P.data = P.data || { months: [], teachers: [], parts: {}, mine: {}, done: {} }; }
-  if (S.session && S.session.role === "staff" && S.staff.tab === "prep") renderStaff();
+  if (S.session && S.session.role === "staff") { if (S.staff.tab === "prep") renderStaff(); else refreshStaffNav(); }
 }
 function prepForward() {
   var P = S.prep, qs = prepList();
   var i = P.step + 1;
   while (i < qs.length && prepSkipped(qs, i)) i++;
-  if (i < qs.length) { P.step = i; renderStaff(); window.scrollTo(0, 0); return; }
+  if (i < qs.length) { P.step = i; prepSaveDraft(); renderStaff(); window.scrollTo(0, 0); return; }
   prepSend();
 }
 async function prepSend() {
@@ -1849,6 +1873,7 @@ async function prepSend() {
     .map(function (q) { return { no: q.no, answer: String(P.ans[q.no] || "").trim() }; });
   try {
     await api("prep_submit", { month: P.month, part: P.part, teacher: prepName(), answers: answers });
+    store(prepDraftKey());
     P.sent = P.part; P.part = null; P.data = null;
     renderStaff(); loadPrep();
   } catch (err) { toast(err.message); }
@@ -1886,6 +1911,13 @@ function prepBody() {
       h += '<section class="card"><div class="card-head"><h2>第' + part + "部</h2>" +
         (!qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
       if (!qs.length) h += '<p class="muted">' + (part === 2 ? "第1部のまとめができたら、ここに質問が届きます。" : "質問が届くまでお待ちください。") + "</p>";
+      else if (load(prepDraftKey(part))) {
+        var dr = load(prepDraftKey(part)), cnt = Object.keys(dr.ans || {}).filter(function (k) { return String(dr.ans[k] || "").trim(); }).length;
+        h = h.replace(/<span class="pill (warn|ok)">(まだ答えていません|回答済み)<\/span><\/div>$/, '<span class="pill warn">途中まで</span></div>');
+        h += '<p class="muted">途中まで答えて保存してあります（' + cnt + '問）。続きから答えられます。</p>' +
+          '<button type="button" class="btn btn-primary" data-act="prepPart" data-p="' + part + '">続きから答える</button>' +
+          '<button type="button" class="link" style="align-self:center" data-act="prepRestart" data-p="' + part + '">はじめから答える</button>';
+      }
       else if (done) {
         qs.forEach(function (q) {
           var a = d.mine[part][q.no];
@@ -1924,7 +1956,8 @@ function prepBody() {
   }
   w += '<div style="display:flex;justify-content:space-between">' +
     (P.step > 0 ? '<button type="button" class="link" data-act="prepBack">もどる</button>' : "<span></span>") +
-    '<button type="button" class="link" data-act="prepExit">やめる</button></div></div>';
+    '<button type="button" class="link" data-act="prepExit">保存してやめる</button></div>' +
+    '<p class="small" style="text-align:center;margin:0">答えは自動で保存されます。途中でやめても、続きから答えられます。</p></div>';
   return w;
 }
 
@@ -1979,6 +2012,39 @@ function adminPrep() {
   return h;
 }
 
+// タブの赤い丸：先生に見てほしい・やってほしいものがあるタブに付ける
+var STAFF_TITLES = { check: "当日チェック", resume: "活動レジュメ", prep: "準備", photo: "撮影ルール" };
+var PHOTO_RULES_VER = "2026-12-01"; // 撮影ルールの中身を変えたら、この日付を変える（もう一度赤い丸が付く）
+function resumeSig(d) {
+  if (!d || (!d.act && !(d.items || []).length && !(d.resume || []).length)) return "";
+  var t = JSON.stringify([d.act, d.items, d.resume]), h = 0;
+  for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return String(h);
+}
+function prepNeedsMe() {
+  var p = S.prep.data;
+  if (!p || !p.months || !p.months.length) return false;
+  if (!prepName()) return true;
+  return [1, 2].some(function (k) { return (p.parts[k] || []).length && (!p.done[k] || load(prepDraftKey(k))); });
+}
+function staffDots(d) {
+  return {
+    resume: !!resumeSig(d) && load("kusuka_seen_resume_" + d.month) !== resumeSig(d),
+    prep: prepNeedsMe(),
+    photo: load("kusuka_seen_photo") !== PHOTO_RULES_VER
+  };
+}
+function staffNav(d, tab) {
+  var dots = staffDots(d);
+  return '<nav class="stabs" aria-label="引率スタッフのページ">' + ["check", "resume", "prep", "photo"].map(function (t) {
+    return '<button type="button" data-act="staffTab" data-t="' + t + '" aria-pressed="' + (tab === t) + '">' + STAFF_TITLES[t] +
+      (dots[t] ? '<span class="tdot" aria-hidden="true"></span><span class="sr">（見てください）</span>' : "") + "</button>";
+  }).join("") + "</nav>";
+}
+function refreshStaffNav() {
+  var nav = document.querySelector(".stabs");
+  if (nav && S.staff.data) nav.outerHTML = staffNav(S.staff.data, S.staff.tab || "check");
+}
 function renderStaff() {
   var d = S.staff.data;
   if (!d) return renderStaffLoading();
@@ -1987,7 +2053,9 @@ function renderStaff() {
     return '<option value="' + e.month + '"' + (e.month === d.month ? " selected" : "") + ">" + e.month + "月（" + esc(e.label) + "）</option>";
   }).join("");
   var monthSel = '<div><label class="f" for="stMonth">対象の月</label><select id="stMonth" data-change="staffMonth">' + monthOpts + "</select></div>";
-  var titles = { check: "当日チェック", resume: "活動レジュメ", prep: "準備", photo: "撮影ルール" };
+  var titles = STAFF_TITLES;
+  if (tab === "photo") store("kusuka_seen_photo", PHOTO_RULES_VER);
+  if (tab === "resume" && resumeSig(d)) store("kusuka_seen_resume_" + d.month, resumeSig(d));
   var body = tab === "photo" ? photoRulesBody() :
     tab === "prep" ? prepBody() :
     tab === "resume" ? monthSel + resumeBody(d) :
@@ -1998,9 +2066,7 @@ function renderStaff() {
     '<img src="kusuka-mark-white.png" alt="クスカ" style="height:16px;width:auto;align-self:flex-start">' +
     '<b style="font-family:var(--round);font-size:18px">' + titles[tab] + '</b><span style="font-size:12px;color:var(--on-dark)">' + esc(CLASSES[d.classId].label) + "・" + esc(d.dateLabel) + "</span></div>" +
     '<button class="link-sub" type="button" data-act="logout">ログアウト</button></header>' +
-    '<nav class="stabs" aria-label="引率スタッフのページ">' + ["check", "resume", "prep", "photo"].map(function (t) {
-      return '<button type="button" data-act="staffTab" data-t="' + t + '" aria-pressed="' + (tab === t) + '">' + titles[t] + "</button>";
-    }).join("") + "</nav>" +
+    staffNav(d, tab) +
     '<main class="main">' + body + "</main></div>";
 }
 
