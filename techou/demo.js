@@ -53,7 +53,10 @@ var Demo = (function () {
       children: [{ name: "見本 はな", type: "hop", group: "②ホップ", hasSibling: true }, { name: "見本 そら", type: "hop", group: "①シード", hasSibling: true }],
       schedule: MONTHS.map(function (x) { var m = +x[0].split("-")[1]; if (scene === "live" && m === 4) { var t = soon(); x = [t.iso, t.label, t.dow]; }
         return { month: m, date: x[0], label: x[1], dow: x[2], status: m === 3 && db.month === 4 ? "done" : m === db.month ? "next" : "wait" }; }),
-      acts: { 3: act("いつもの公園", "『一年のしめくくりキャンプ』", "8:45", "15:00"), 4: act("いつもの公園", "「春のごはんと、名前ビンゴ」\nみんなで春のごはんを作ります。", scene === "change" ? "9:15" : "8:45", "15:00") },
+      acts: { 3: act("いつもの公園", "『一年のしめくくりキャンプ』", "8:45", "15:00"), 4: Object.assign(act("いつもの公園", "「春のごはんと、名前ビンゴ」", scene === "change" ? "9:15" : "8:45", "15:00"), {
+        summary: "「春のごはんと、名前ビンゴ」\nみんなで春のごはんを作ります。午後は公園で、友だちの名前の音を探すビンゴをします。",
+        groups: [{ key: "seed", name: "シード", text: "「野菜をあらって、ちぎる」\n手でさわって、春の野菜を知る" }, { key: "hop", name: "ホップ", text: "「野菜を切って、くばる」\n包丁の持ち方と、配ぜんの役目" }, { key: "wing", name: "ウィング", text: "「お米をといで、火をおこす」\n安全な火のつけ方を覚える" }, { key: "soar", name: "ソアー", text: "「こまっている人を、たすける」\nまわりを見て、自分たちで動く" }]
+      }) },
       items: { 3: ["水筒", "帽子", "着替え", "軍手"], 4: ["水筒", "帽子", "着替え", "軍手", "ICカード（電車代）"] },
       quotes: quotes, notes: db.notes, news: news, requests: db.requests, defaultMonth: db.month,
       payments: Object.keys(db.paid).map(function (m) { return { month: +m, at: "2027/3/20", amount: db.paid[m] }; }),

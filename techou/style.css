@@ -33,7 +33,7 @@ h3{margin:0;font-size:16px;font-weight:900}
 
 .main{padding:0 14px;display:flex;flex-direction:column;gap:14px}
 .main.pad{padding-top:calc(18px + env(safe-area-inset-top))}
-.lift{margin-top:-56px;position:relative}
+.lift{margin-top:-56px;scroll-margin-top:64px;position:relative}
 .card{background:var(--card);border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 4px 14px rgba(22,41,31,.08)}
 .lift.card{box-shadow:0 8px 24px rgba(22,41,31,.14)}
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px;font-weight:700;list-style:none;margin:0;padding:0;color:#66736B}
@@ -132,3 +132,10 @@ label.f{display:block;font-weight:700;margin-bottom:6px}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 .ans button[aria-pressed=true]:disabled{opacity:1}
+hr{border:0;border-top:2px dashed var(--line);margin:2px 0;width:100%}
+.about{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px 10px;margin:0}
+.about dt{font-size:13px;font-weight:700;color:var(--sub);padding-top:2px}.about dd{margin:0}.about dd b{font-size:16px;font-weight:900}
+.groups{display:flex;flex-direction:column;gap:8px}
+.group{border-radius:16px;background:var(--bg);padding:10px 14px;line-height:1.5}
+.group b{font-size:16px;font-weight:900;display:block;margin-top:4px}.group p{font-size:14px}
+.group.mine{background:#fff;border:2px solid var(--green);padding:8px 12px}

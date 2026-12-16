@@ -36,7 +36,7 @@ var App = (function () {
   function sched(m) { return S.data.schedule.filter(function (e) { return e.month === m; })[0] || null; }
   function dateText(e) { return e ? e.label + "（" + e.dow + "）" : ""; }
   function quote() { return S.data.quotes[S.month]; }
-  function title(act, e) { return act ? Rules.theme(act.hop || act.soar) : ""; }
+  function title(act, e) { return act ? Rules.theme(act.summary || act.hop || act.soar) : ""; }
   var CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
   function clearDone() { [].forEach.call(document.querySelectorAll("#toast > .toast"), function (x) { x.remove(); }); }   // 前のお知らせは消して、1つだけ見せる
   function toast(msg, ok) {
@@ -130,7 +130,7 @@ var App = (function () {
     else {
       h += '<section class="card lift" aria-label="いまやること">' + (st in Rules.stepNo ? steps(S.editing ? 0 : Rules.stepNo[st]) : "") +
         (S.editing && st !== "done" ? answerPart(q, e, true) : { answer: answerPart, maybe: maybePart, pay: payPart, wait: waitPart, ready: readyPart, rest: restPart, done: donePart }[st](q, e)) + "</section>";
-      if (st !== "done") h += extras(q, m);
+      if (st !== "done") h += (st === "answer" && !S.editing ? "" : aboutMore()) + extras(q, m);
     }
     return h + "</main>" + nav("home") + "</div>";
   }
@@ -138,6 +138,26 @@ var App = (function () {
     return '<ol class="steps">' + ["出欠", "お支払い", "準備"].map(function (t, i) {
       return '<li class="' + (i < n ? "done" : i === n ? "now" : "") + '"' + (i === n ? ' aria-current="step"' : "") + ">" + t + "</li>";
     }).join("") + "</ol>";
+  }
+  // この日の活動：場所・時間・内容・グループごとのテーマ
+  function mine(g) {
+    return S.data.children.filter(function (c) { return g.key && (c.group ? String(c.group).indexOf(g.name) >= 0 || (g.name === "HOP" || g.name === "SOAR") && c.type === g.key : c.type === g.key); }).map(function (c) { return san(c.name); });
+  }
+  function about(act) {
+    if (!act) return '<p class="note sun">活動の内容は、決まりしだいここに出ます。</p>';
+    var list = Rules.groups(act, S.data.classInfo.hasSoar), sum = act.summary ? Rules.split(act.summary) : null;
+    var para = function (g) { return (g.title ? "<b>" + esc(g.title) + "</b>" : "") + (g.text ? '<p class="pre">' + esc(g.text) + "</p>" : ""); };
+    return '<dl class="about">' + (act.place ? "<dt>場所</dt><dd><b>" + esc(act.place) + "</b></dd>" : "") +
+      (act.meetTime ? "<dt>時間</dt><dd><b>" + esc(act.meetTime) + "〜" + esc(act.dissolveTime || "") + "</b>" + (act.spot ? '<span class="small">　' + esc(act.spot) + "に集合</span>" : "") + "</dd>" : "") +
+      (sum ? "<dt>内容</dt><dd>" + para(sum) + "</dd>" : list.length === 1 && !list[0].key ? "<dt>内容</dt><dd>" + para(list[0]) + "</dd>" : "") + "</dl>" +
+      (list.length && list[0].key ? '<div class="groups"><h3>グループごとのテーマ</h3>' + list.map(function (g) {
+        var who = mine(g);
+        return '<div class="group ' + esc(g.key) + (who.length ? " mine" : "") + '"><div class="kid-n"><span class="tag ' + esc(g.key) + '">' + esc(g.name) + "</span>" + (who.length ? '<span class="small">' + esc(join(who)) + "</span>" : "") + "</div>" + para(g) + "</div>";
+      }).join("") + "</div>" : "");
+  }
+  function aboutMore() {
+    var act = S.data.acts[S.month];
+    return act ? '<section class="card" style="padding:8px 18px"><details><summary>この日の活動とテーマ</summary><div style="display:flex;flex-direction:column;gap:14px;padding-bottom:12px">' + about(act) + "</div></details></section>" : "";
   }
   var SPIN = '<span class="spin" aria-hidden="true"></span>';
   function kidName(c) { return '<div class="kid-n">' + esc(san(c.name)) + tag(c.type, c.group) + "</div>"; }
@@ -158,7 +178,8 @@ var App = (function () {
   }
   function answerPart(q, e, editing) {
     var left = q.members.filter(function (c) { return Rules.needsAnswer(q, c); }), some = left.length && left.length < q.members.length;
-    return "<h2>" + esc(e ? e.label : S.month + "月") + (editing ? "の出欠を変える" : "、来られますか？") + "</h2>" +
+    var day = esc(e ? e.label : S.month + "月");
+    return (editing ? "" : "<h2>" + day + "の活動</h2>" + about(S.data.acts[S.month]) + '<hr>') + "<h2>" + (editing ? day + "の出欠を変える" : "この日、来られますか？") + "</h2>" +
       (q.courseEvent ? '<div class="note"><b>日帰り</b>：1日目だけ。15時に大曽根駅で解散します（金山から参加の子も大曽根駅で解散）。<br><b>泊まり</b>：テントに泊まり、2日目の11時ごろに解散します。参加費 ' + yen(q.stayFee) + "。寝袋と椅子は " + yen(q.rentalFee) + "で借りられます（残り" + esc(q.rentalLeft) + "セット）。</div>" : "") +
       q.members.map(function (c) { return '<div class="kid">' + kidName(c) + answerButtons(q, c) + rentalBox(q, c) + "</div>"; }).join("") +
       '<div class="small" role="status">' + (some && !editing ? esc(join(left.map(function (c) { return san(c.name); }))) + "の答えがまだです。お休みの子も「お休み」を押してください。" : "押すとすぐに保存されます。") + "</div>" +
@@ -254,9 +275,7 @@ var App = (function () {
       return '<label class="check' + (p.on[x] ? " on" : "") + '"><input type="checkbox" data-change="item" data-name="' + esc(x) + '"' + (p.on[x] ? " checked" : "") + "><span>" + esc(x) + "</span></label>";
     }).join("") + "</div>";
     h += '<section class="card"><h3>服装</h3><p class="pre">' + esc(act.clothes || "2週間前ごろにお知らせします。") + "</p></section>";
-    var types = S.data.children.map(function (c) { return c.type; }), upper = types.some(function (t) { return t === "soar" || t === "wing"; }), lower = types.some(function (t) { return t === "hop" || t === "seed"; });
-    var same = act.hop === act.soar;
-    if (act.hop || act.soar) h += '<section class="card"><h3>活動の内容</h3>' + (same ? '<p class="pre">' + esc(act.hop) + "</p>" : (lower && act.hop ? "<div>" + tag("hop") + '<p class="pre">' + esc(act.hop) + "</p></div>" : "") + (upper && act.soar && S.data.classInfo.hasSoar ? "<div>" + tag("soar") + '<p class="pre">' + esc(act.soar) + "</p></div>" : "")) + "</section>";
+    h += '<section class="card"><h2>活動の内容</h2>' + about(act) + "</section>";
     h += '<section class="card"><h3>雨や警報のとき</h3><p>行うかどうかは、この画面のホームとLINEでお知らせします。</p>' + lineBtn("btn o", "お休み・遅刻をLINEで連絡する") + "</section>";
     return h + "</main>" + nav("home") + "</div>";
   }
@@ -401,7 +420,10 @@ var App = (function () {
       var q = quote(), c = q.members.filter(function (x) { return x.name === d.name; })[0], m = S.month;
       if (!c || S.busy["ans:" + d.name] || (c.answer === d.a && (c.course || "") === d.course)) return;
       S.justPaid = false;
+      var before = Rules.stage(q, sched(m));
       var ok = await update("ans:" + d.name, "answer", { childName: d.name, answer: d.a, course: d.course, a: d.a }, san(d.name) + "を「" + (d.course ? COURSE[d.course] + "で行く" : ANS[d.a]) + "」で保存しました");
+      // 次の段（お支払いなど）に進んだら、カードの先頭を見せる
+      if (ok && !S.editing && S.month === m && Rules.stage(quote(), sched(m)) !== before) { var top = $app.querySelector(".lift"); if (top) top.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }
       var left = sched(m) ? Rules.daysLeft(sched(m).date, now()) : 99;
       if (ok && d.a === "no" && left >= 0 && left <= 7) lineSheet();
     },

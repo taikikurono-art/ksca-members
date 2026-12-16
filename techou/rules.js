@@ -30,6 +30,22 @@ var Rules = {
     t = t.split(/\n|—|－/)[0].trim();
     return t.length > 24 ? t.slice(0, 24) + "…" : t;
   },
+  // 活動の文を、題名（「」や『』の中）と説明に分ける
+  split: function (text) {
+    var t = String(text || "").trim(), m = t.match(/[「『]([^」』]+)[」』]/);
+    if (!m) return { title: "", text: t };
+    return { title: m[1], text: (t.slice(0, m.index) + t.slice(m.index + m[0].length)).replace(/^[\s　—－-]+|[\s　]+$/g, "") };
+  },
+  // グループごとのテーマ。サーバーが groups（シード・ホップ・ウィング・ソアー）を送ってくればそれを、
+  // まだのあいだは HOP・SOAR の2つを使う。2つが同じ内容なら1つにまとめる
+  groups: function (act, hasSoar) {
+    if (!act) return [];
+    var one = function (key, name, text) { return Object.assign({ key: key, name: name }, Rules.split(text)); };
+    if (act.groups && act.groups.length) return act.groups.filter(function (g) { return g.text; }).map(function (g) { return one(g.key, g.name, g.text); });
+    var hop = String(act.hop || "").trim(), soar = hasSoar ? String(act.soar || "").trim() : "";
+    if (hop && soar && hop !== soar) return [one("hop", "HOP", hop), one("soar", "SOAR", soar)];
+    return hop || soar ? [one("", "", hop || soar)] : [];
+  },
   // 2027年4月からは、持ち物のいちばん上に「クスカてちょう」を入れる
   items: function (list, date) {
     list = (list || []).slice();
