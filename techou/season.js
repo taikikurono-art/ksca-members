@@ -8,7 +8,7 @@ var Season = (function () {
   // 雨（中止のお知らせ）のときは、同じ絵の上に雲と雨をかさねる
   function art(month, rain) {
     var m = month >= 1 && month <= 12 ? month : 4;
-    return '<img class="art" data-month="' + m + '" src="home-' + (m < 10 ? "0" : "") + m + '.webp?v=6" alt="">' +
+    return '<img class="art" data-month="' + m + '" src="home-' + (m < 10 ? "0" : "") + m + '.webp?v=7" alt="">' +
       (rain ? '<div class="veil"></div><svg class="rain" viewBox="238 88 148 140" aria-hidden="true">' + rainArt() + "</svg>" : "");
   }
   return { art: art };
