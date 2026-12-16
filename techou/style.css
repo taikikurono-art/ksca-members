@@ -21,7 +21,8 @@ h3{margin:0;font-size:16px;font-weight:900}
 .demo select{background:#fff;color:var(--ink);border:0;border-radius:10px;min-height:36px;padding:0 8px;max-width:190px}
 
 /* 絵は画面の幅に合わせて大きくなるので、高さも幅に合わせる。文字と天気は、山や木より上の空に収まる */
-.hero{position:relative;height:calc(min(100vw,480px) + 84px + env(safe-area-inset-top));background:#9FD0DF;overflow:hidden}
+.hero{position:relative;height:calc(min(100vw,480px) + var(--sky,18px) + env(safe-area-inset-top));background:#9FD0DF;overflow:hidden}
+.hero.sky-m{--sky:44px}.hero.sky-l{--sky:62px}
 .hero .veil{position:absolute;inset:0;background:rgba(195,207,211,.62)}
 .hero svg.rain{position:absolute;right:10px;top:calc(66px + env(safe-area-inset-top));width:124px;height:auto}
 .hero img.art{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:50% 100%}

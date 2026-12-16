@@ -121,8 +121,10 @@ var App = (function () {
     var days = e ? Rules.daysText(Rules.daysLeft(e.date, now())) : "";
 
     var top = cancel ? "中止のお知らせ" : st === "done" ? "おわった活動" : isNext ? "つぎのクスカ　" + days : m + "月のクスカ　" + days;
-    var h = '<div class="wrap"><header class="hero">' + Season.art(m, !!cancel) + '<div class="hero-top"><div class="brand">' + ICON.logo + "クスカてちょう</div>" + lineBtn("pill-btn", "LINEで連絡") + "</div>" +
-      '<div class="hero-text"><div class="t">' + esc(top) + "</div><h1" + (e && e.label.length > 7 ? ' class="long"' : "") + ">" + esc(cancel ? e.label + "は中止" : dateText(e) || m + "月") + '</h1><div class="s">' + esc(title(act, e)) + "</div>" + (isNext && !cancel ? weatherPill(e) : "") + "</div></header>";
+    var wx = isNext && !cancel ? weatherPill(e) : "";
+    // 空の広さは、天気の枠の大きさに合わせる
+    var h = '<div class="wrap"><header class="hero' + (!wx ? "" : wx.indexOf("wx wait") >= 0 ? " sky-m" : " sky-l") + '">' + Season.art(m, !!cancel) + '<div class="hero-top"><div class="brand">' + ICON.logo + "クスカてちょう</div>" + lineBtn("pill-btn", "LINEで連絡") + "</div>" +
+      '<div class="hero-text"><div class="t">' + esc(top) + "</div><h1" + (e && e.label.length > 7 ? ' class="long"' : "") + ">" + esc(cancel ? e.label + "は中止" : dateText(e) || m + "月") + '</h1><div class="s">' + esc(title(act, e)) + "</div>" + wx + "</div></header>";
 
     h += '<main class="main">';
     if (cancel) h += cancelCard(cancel, q, e);
