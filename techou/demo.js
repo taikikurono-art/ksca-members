@@ -7,7 +7,7 @@ var Demo = (function () {
 
   var SCENES = { normal: "ふだんの月", change: "変更のお知らせ", cancel: "中止のお知らせ", open: "予定どおりのお知らせ", camp: "3月（泊まりを選べる）", wait: "参加費の案内まえ", login: "ログイン" };
   var scene = SCENES[want] ? want : "normal";
-  var MONTHS = [["2027-03-27", "3月27日", "土"], ["2027-04-04", "4月4日", "日"], ["2027-05-09", "5月9日", "日"], ["2027-06-06", "6月6日", "日"], ["2027-07-04", "7月4日", "日"]];
+  var MONTHS = [["2027-03-27", "3月27・28日", "土・日"], ["2027-04-04", "4月4日", "日"], ["2027-05-09", "5月9日", "日"], ["2027-06-06", "6月6日", "日"], ["2027-07-04", "7月4日", "日"]];
   var db;
 
   function reset() {
@@ -49,7 +49,7 @@ var Demo = (function () {
       me: { name: "見本 はな", classId: "kanayama" }, classInfo: { hasSoar: true },
       children: [{ name: "見本 はな", type: "hop", group: "②ホップ", hasSibling: true }, { name: "見本 そら", type: "hop", group: "①シード", hasSibling: true }],
       schedule: MONTHS.map(function (x) { var m = +x[0].split("-")[1]; return { month: m, date: x[0], label: x[1], dow: x[2], status: m < db.month ? "done" : m === db.month ? "next" : "wait" }; }),
-      acts: { 3: act("いつもの公園", "「一年のしめくくりキャンプ」", "8:45", "15:00"), 4: act("いつもの公園", "「春のごはんと、名前ビンゴ」\nみんなで春のごはんを作ります。", scene === "change" ? "9:15" : "8:45", "15:00") },
+      acts: { 3: act("いつもの公園", "『一年のしめくくりキャンプ』", "8:45", "15:00"), 4: act("いつもの公園", "「春のごはんと、名前ビンゴ」\nみんなで春のごはんを作ります。", scene === "change" ? "9:15" : "8:45", "15:00") },
       items: { 3: ["水筒", "帽子", "着替え", "軍手"], 4: ["水筒", "帽子", "着替え", "軍手", "ICカード（電車代）"] },
       quotes: quotes, notes: db.notes, news: news, requests: db.requests, defaultMonth: db.month,
       payments: Object.keys(db.paid).map(function (m) { return { month: +m, at: "2027/3/20", amount: db.paid[m] }; }),

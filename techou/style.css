@@ -28,6 +28,7 @@ h3{margin:0;font-size:16px;font-weight:900}
 .hero-text{position:relative;padding:12px 20px 0}
 .hero-text .t{font-size:14px;font-weight:700}
 .hero-text h1{font-size:34px;line-height:1.25}
+.hero-text h1.long{font-size:26px;line-height:1.4}
 .hero-text .s{font-size:16px;font-weight:700;max-width:270px}
 
 .main{padding:0 14px;display:flex;flex-direction:column;gap:14px}

@@ -110,7 +110,7 @@ var App = (function () {
 
     var top = cancel ? "中止のお知らせ" : st === "done" ? "おわった活動" : isNext ? "つぎのクスカ　" + days : m + "月のクスカ　" + days;
     var h = '<div class="wrap"><header class="hero">' + art(!!cancel) + '<div class="hero-top"><div class="brand">' + ICON.logo + "クスカてちょう</div>" + lineBtn("pill-btn", "LINEで連絡") + "</div>" +
-      '<div class="hero-text"><div class="t">' + esc(top) + "</div><h1>" + esc(cancel ? e.label + "は中止" : dateText(e) || m + "月") + '</h1><div class="s">' + esc(title(act, e)) + "</div></div></header>";
+      '<div class="hero-text"><div class="t">' + esc(top) + "</div><h1" + (e && e.label.length > 7 ? ' class="long"' : "") + ">" + esc(cancel ? e.label + "は中止" : dateText(e) || m + "月") + '</h1><div class="s">' + esc(title(act, e)) + "</div></div></header>";
 
     h += '<main class="main">';
     if (cancel) h += cancelCard(cancel, q, e);
@@ -254,7 +254,7 @@ var App = (function () {
       var q = S.data.quotes[e.month], act = S.data.acts[e.month], st = q ? Rules.stage(q, e) : "done";
       var L = { answer: ["出欠を答える", "need"], maybe: ["検討中", "need"], pay: ["お支払い", "need"], wait: ["受付ずみ", ""], ready: ["受付ずみ", "ok"], rest: ["お休み", ""], done: ["おわり", ""] }[st];
       var next = e.status === "next" || e.status === "today";
-      return '<button type="button" class="month' + (e.status === "done" ? " done" : next ? " next" : "") + '" data-act="month" data-m="' + e.month + '"><span class="d">' + esc(e.label) + "<small>" + esc(e.dow) + "曜日" + '</small></span><span class="b">' + (next ? '<span class="small">つぎのクスカ</span><br>' : "") + esc(title(act, e) || "内容はこれから") + '</span><span class="st ' + L[1] + '">' + L[0] + "</span></button>";
+      return '<button type="button" class="month' + (e.status === "done" ? " done" : next ? " next" : "") + '" data-act="month" data-m="' + e.month + '"><span class="d">' + esc(e.label) + "<small>" + esc(e.dow) + (e.dow.length > 1 ? "" : "曜日") + '</small></span><span class="b">' + (next ? '<span class="small">つぎのクスカ</span><br>' : "") + esc(title(act, e) || "内容はこれから") + '</span><span class="st ' + L[1] + '">' + L[0] + "</span></button>";
     }).join("") + "</div></main>" + nav("months") + "</div>";
   }
 

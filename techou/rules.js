@@ -25,7 +25,7 @@ var Rules = {
   daysText: function (n) { return n < 0 ? "" : n === 0 ? "きょうです" : n === 1 ? "あしたです" : "あと" + n + "日"; },
   // 「春のごはんと…」のように、内容の文から題名だけを取り出す
   theme: function (text) {
-    var t = String(text || ""), m = t.match(/「([^」]+)」/);
+    var t = String(text || ""), m = t.match(/[「『]([^」』]+)[」』]/);
     if (m) return m[1];
     t = t.split(/\n|—|－/)[0].trim();
     return t.length > 24 ? t.slice(0, 24) + "…" : t;
