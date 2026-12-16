@@ -397,7 +397,11 @@ var App = (function () {
     logout: function () { logout(); },
     reload: function () { draw(); loadData(); },
     loginBack: function () { S.login.step = "class"; S.login.error = ""; draw(); },
-    joinClass: function (d) { loginClass(d.c, Store.get("kusuka_join").k, true); }
+    joinClass: function (d) {
+      var j = Store.get("kusuka_join");
+      if (j && (!j.c || j.c === d.c)) return loginClass(d.c, j.k, true);
+      S.login.manual = true; S.login.classId = d.c; S.login.error = ""; draw();   // 合言葉はクラスごとにちがうので、入れてもらう
+    }
   };
   var CHANGE = {
     scene: function (el) { Demo.pick(el.value); },
