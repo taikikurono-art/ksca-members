@@ -73,9 +73,9 @@ var App = (function () {
     var w = Weather.on(e.date);
     if (!w) return "";
     var label = Weather.name(w.code), wet = /雨|雪/.test(label);
-    return '<a class="wx" href="' + esc(Weather.PAGE) + '" target="_blank" rel="noopener"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">' + (WX[String(w.code).charAt(0)] || WX[2]) + '</svg><span><b>' + esc(label) + '</b><span class="nums">' +
+    return '<a class="wx" href="' + esc(Weather.PAGE) + '" target="_blank" rel="noopener"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">' + (WX[String(w.code).charAt(0)] || WX[2]) + '</svg><span><b>' + esc(label) + '<small>名古屋</small></b><span class="nums">' +
       (w.max ? '<span class="hi">最高' + esc(w.max) + "°</span>" : "") + (w.min ? '<span class="lo">最低' + esc(w.min) + "°</span>" : "") + (w.pop !== "" ? "<span" + (wet ? ' class="lo"' : "") + ">雨" + esc(w.pop) + "%</span>" : "") +
-      '</span><small>名古屋の予報　出典：気象庁</small></span></a>';
+      '<small>出典：気象庁</small></span></span></a>';
   }
 
   // ---------- 描く ----------

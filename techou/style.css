@@ -20,8 +20,10 @@ h3{margin:0;font-size:16px;font-weight:900}
 .demo{background:#16291F;color:#fff;font-size:13px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;gap:8px;align-items:center;justify-content:space-between}
 .demo select{background:#fff;color:var(--ink);border:0;border-radius:10px;min-height:36px;padding:0 8px;max-width:190px}
 
-.hero{position:relative;height:410px;background:#BFE0DC;overflow:hidden}
-.hero svg.art{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* 絵は画面の幅に合わせて大きくなるので、高さも幅に合わせる。文字と天気は、山や木より上の空に収まる */
+.hero{position:relative;height:calc(min(100vw,480px) + 84px + env(safe-area-inset-top));background:#9FD0DF;overflow:hidden}
+.hero .veil{position:absolute;inset:0;background:rgba(195,207,211,.62)}
+.hero svg.rain{position:absolute;right:10px;top:calc(66px + env(safe-area-inset-top));width:124px;height:auto}
 .hero img.art{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:50% 100%}
 .hero-top{position:relative;padding:calc(14px + env(safe-area-inset-top)) 18px 0;display:flex;justify-content:space-between;align-items:center}
 .brand{display:flex;align-items:center;gap:8px;font-weight:900;font-size:17px}
@@ -127,7 +129,7 @@ label.f{display:block;font-weight:700;margin-bottom:6px}
 .wx{display:inline-flex;align-items:center;gap:10px;margin-top:8px;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);border-radius:18px;padding:7px 14px 7px 10px;color:var(--ink);text-decoration:none;line-height:1.4}
 .wx>span{display:flex;flex-direction:column}.wx b{font-size:16px;font-weight:900}
 .wx .nums{display:flex;gap:10px;font-size:14px;font-weight:700}.wx .hi{color:#7F2203}.wx .lo{color:#0F4069}
-.wx small{font-size:12px;font-weight:700;color:var(--ink)}.wx.wait{font-size:13px;font-weight:700;padding:7px 14px}
+.wx b small{margin-left:8px}.wx .nums{align-items:baseline;white-space:nowrap}.wx small{font-size:12px;font-weight:700;color:var(--ink)}.wx.wait{font-size:13px;font-weight:700;padding:7px 14px}
 .spin{display:inline-block;flex:none;width:18px;height:18px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:7px;animation:spin .8s linear infinite}
 .toast .spin{margin-right:0}
 @keyframes spin{to{transform:rotate(1turn)}}
