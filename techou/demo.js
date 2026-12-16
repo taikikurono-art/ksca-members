@@ -5,10 +5,13 @@ var Demo = (function () {
   var want = window.TECHOU_DEMO || new URLSearchParams(location.search).get("demo");
   if (want === null || want === undefined) return null;
 
-  var SCENES = { normal: "ふだんの月", change: "変更のお知らせ", cancel: "中止のお知らせ", open: "予定どおりのお知らせ", camp: "3月（泊まりを選べる）", wait: "参加費の案内まえ", login: "ログイン" };
+  var SCENES = { normal: "ふだんの月", change: "変更のお知らせ", cancel: "中止のお知らせ", open: "予定どおりのお知らせ", camp: "3月（泊まりを選べる）", wait: "参加費の案内まえ", live: "本物の天気予報で見る", login: "ログイン" };
+  if (window.TECHOU_DEMO) delete SCENES.live;   // 外と通信できない場所では、本物の予報は出せない
   var scene = SCENES[want] ? want : "normal";
-  var MONTHS = [["2027-03-27", "3月27・28日", "土・日"], ["2027-04-04", "4月4日", "日"], ["2027-05-09", "5月9日", "日"], ["2027-06-06", "6月6日", "日"], ["2027-07-04", "7月4日", "日"]];
+  var MONTHS = [["2027-03-27", "3月27・28日", "土・日"], ["2027-04-04", "4月4日", "日"], ["2027-05-09", "5月9日", "日"], ["2027-06-06", "6月6日", "日"], ["2027-07-04", "7月4日", "日"], ["2027-08-01", "8月1日", "日"], ["2027-09-05", "9月5日", "日"], ["2027-10-03", "10月3日", "日"], ["2027-11-21", "11月21日", "日"], ["2027-12-05", "12月5日", "日"], ["2028-01-16", "1月16日", "日"], ["2028-02-06", "2月6日", "日"]];
   var db;
+  // 「本物の天気予報で見る」では、4月の回を3日後の日付に置きかえて、気象庁の予報をそのまま出す
+  function soon() { var t = new Date(Date.now() + 3 * 86400000), p = function (n) { return ("0" + n).slice(-2); }; return { iso: t.getFullYear() + "-" + p(t.getMonth() + 1) + "-" + p(t.getDate()), label: (t.getMonth() + 1) + "月" + t.getDate() + "日", dow: "日月火水木金土".charAt(t.getDay()) }; }
 
   function reset() {
     var camp = scene === "camp", done = { a: "yes", b: "yes" };
@@ -24,7 +27,7 @@ var Demo = (function () {
   }
 
   function quote(m) {
-    var camp = m === 3, notready = scene === "wait" || m > 4;
+    var camp = m === 3, notready = scene === "wait" || (m !== 3 && m !== 4);
     var kids = [["見本 はな", "hop", "②ホップ"], ["見本 そら", "hop", "①シード"]].map(function (k) { return Object.assign({ name: k[0], type: k[1], group: k[2] }, db.ans[m][k[0]], { rental: !!db.rental[k[0]] && camp }); });
     var items = [], left = 4 - kids.filter(function (k) { return k.rental; }).length;
     kids.forEach(function (k) {
@@ -48,7 +51,8 @@ var Demo = (function () {
     return {
       me: { name: "見本 はな", classId: "kanayama" }, classInfo: { hasSoar: true },
       children: [{ name: "見本 はな", type: "hop", group: "②ホップ", hasSibling: true }, { name: "見本 そら", type: "hop", group: "①シード", hasSibling: true }],
-      schedule: MONTHS.map(function (x) { var m = +x[0].split("-")[1]; return { month: m, date: x[0], label: x[1], dow: x[2], status: m < db.month ? "done" : m === db.month ? "next" : "wait" }; }),
+      schedule: MONTHS.map(function (x) { var m = +x[0].split("-")[1]; if (scene === "live" && m === 4) { var t = soon(); x = [t.iso, t.label, t.dow]; }
+        return { month: m, date: x[0], label: x[1], dow: x[2], status: m === 3 && db.month === 4 ? "done" : m === db.month ? "next" : "wait" }; }),
       acts: { 3: act("いつもの公園", "『一年のしめくくりキャンプ』", "8:45", "15:00"), 4: act("いつもの公園", "「春のごはんと、名前ビンゴ」\nみんなで春のごはんを作ります。", scene === "change" ? "9:15" : "8:45", "15:00") },
       items: { 3: ["水筒", "帽子", "着替え", "軍手"], 4: ["水筒", "帽子", "着替え", "軍手", "ICカード（電車代）"] },
       quotes: quotes, notes: db.notes, news: news, requests: db.requests, defaultMonth: db.month,
@@ -74,16 +78,18 @@ var Demo = (function () {
 
   reset();
   Server.call = function (action, params) {
-    return new Promise(function (ok) { setTimeout(function () { ok(JSON.parse(JSON.stringify(API[action](params || {})))); }, action === "bootstrap" ? 150 : 350); });
+    return new Promise(function (ok) { setTimeout(function () { ok(JSON.parse(JSON.stringify(API[action](params || {})))); }, action === "bootstrap" ? 600 : 1300); });
   };
   Server.openCheckout = function () { setTimeout(function () { App.paidBack("demo"); }, 500); };
+  var realWeather = Weather.load, sample = [{ timeSeries: [] }, { timeSeries: [{ timeDefines: ["2027-03-27T00:00:00+09:00", "2027-04-04T00:00:00+09:00"], areas: [{ area: { code: "230000" }, weatherCodes: ["101", "201"], pops: ["20", "30"] }] }, { timeDefines: ["2027-03-27T00:00:00+09:00", "2027-04-04T00:00:00+09:00"], areas: [{ area: { code: "51106" }, tempsMin: ["7", "9"], tempsMax: ["16", "18"] }] }] }];
+  Weather.load = async function () { if (scene === "live") return realWeather(); Weather.data = sample; return true; };
   var mem = {};
   Store.get = function (k) { return k in mem ? JSON.parse(mem[k]) : null; };
   Store.set = function (k, v) { if (v === undefined || v === null) delete mem[k]; else mem[k] = JSON.stringify(v); };
   if (scene !== "login") Session.write({ token: "demo", role: "parent", classId: "kanayama", name: "見本 はな" });
 
   return {
-    scenes: SCENES, get scene() { return scene; }, now: function () { return new Date(scene === "camp" ? "2027-03-18T09:00:00" : "2027-03-26T09:00:00"); },
-    pick: function (s) { scene = s; mem = {}; reset(); if (s !== "login") Session.write({ token: "demo", role: "parent", classId: "kanayama", name: "見本 はな" }); App.restart(); }
+    scenes: SCENES, get scene() { return scene; }, now: function () { return scene === "live" ? new Date() : new Date(scene === "camp" ? "2027-03-22T09:00:00" : scene === "wait" ? "2027-03-20T09:00:00" : "2027-03-30T09:00:00"); },
+    pick: function (s) { scene = s; mem = {}; Weather.data = null; reset(); if (s !== "login") Session.write({ token: "demo", role: "parent", classId: "kanayama", name: "見本 はな" }); App.restart(); }
   };
 })();

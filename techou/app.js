@@ -14,7 +14,7 @@ var App = (function () {
   var $app = document.getElementById("app");
   var S;
   function fresh() {
-    return { session: null, data: null, month: null, editing: false, justPaid: false, busy: {}, draft: null, reqClass: "",
+    return { session: null, data: null, month: null, demoMonths: [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3], demoMonth: 0, editing: false, justPaid: false, busy: {}, draft: null, reqClass: "",
       login: { step: "class", classId: "", names: [], classToken: "", name: "", error: "", manual: false } };
   }
 
@@ -26,6 +26,7 @@ var App = (function () {
   }
   function yen(n) { return Number(n || 0).toLocaleString("ja-JP") + "円"; }
   function join(list) { return list.join("と"); }
+  function san(n) { return /さん$/.test(n) ? n : n + "さん"; }
   // クラスの札。名簿のグループ（シードなど）がサーバーから来ればそれを、来なければ今の区分（HOP・SOAR）を出す
   function tag(t, group) {
     var k = group && Object.keys(TYPES).filter(function (x) { return String(group).indexOf(TYPES[x]) >= 0; })[0];
@@ -36,12 +37,15 @@ var App = (function () {
   function dateText(e) { return e ? e.label + "（" + e.dow + "）" : ""; }
   function quote() { return S.data.quotes[S.month]; }
   function title(act, e) { return act ? Rules.theme(act.hop || act.soar) : ""; }
+  var CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  function clearDone() { [].forEach.call(document.querySelectorAll("#toast > .toast"), function (x) { x.remove(); }); }   // 前のお知らせは消して、1つだけ見せる
   function toast(msg, ok) {
+    clearDone();
     var el = document.createElement("div");
     el.className = "toast" + (ok ? " ok" : "");
-    el.textContent = msg;
+    el.innerHTML = (ok ? CHECK : "") + esc(msg);
     document.getElementById("toast").appendChild(el);
-    setTimeout(function () { el.remove(); }, 4500);
+    setTimeout(function () { el.remove(); }, ok ? 2800 : 6000);
   }
   function btn(cls, act, label, data, off) {
     var d = Object.keys(data || {}).map(function (k) { return " data-" + k + '="' + esc(data[k]) + '"'; }).join("");
@@ -54,16 +58,24 @@ var App = (function () {
     family: '<circle cx="8.5" cy="8" r="3.5"/><circle cx="17" cy="11" r="2.6"/><path d="M2 20 c0 -8 13 -8 13 0 M17 16.5 c3 0 5 1.5 5 3.5"/>'
   };
   function icon(k) { return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' + ICON[k] + "</svg>"; }
-  function art(rain) {
-    return '<svg class="art" viewBox="0 0 390 366" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
-      '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9D6DA"/><stop offset="1" stop-color="#F3EBC9"/></linearGradient></defs>' +
-      '<rect x="-400" width="1200" height="372" fill="url(#sky)"/><circle cx="326" cy="128" r="30" fill="#F5A94E"/>' +
-      '<path d="M0 246 L60 208 L104 232 L178 196 L222 216 L262 172 L312 222 L340 204 L390 236 V372 H0Z" fill="#8FBDAE"/><path d="M262 172 L240 196 L254 193 L264 204 L283 193Z" fill="#F7F5E8"/>' +
-      '<path d="M0 250 C70 214 140 226 206 246 S330 262 390 226 V372 H0Z" fill="#5A9A78"/><path d="M0 292 C90 258 190 276 260 292 S350 296 390 280 V372 H0Z" fill="#2F7D59"/>' +
-      '<g fill="#1E6B4E"><path d="M30 284 L48 226 L66 284Z"/><path d="M58 290 L72 244 L86 290Z"/><path d="M338 284 L354 232 L370 284Z"/></g>' +
-      '<path d="M212 300 L252 240 L292 300Z" fill="#FBF6E6"/><path d="M252 240 L292 300 H264Z" fill="#E6DBBB"/><path d="M252 256 L264 300 H240Z" fill="#B5561F"/>' +
-      '<path d="M134 302 q8 -22 14 -8 q8 -4 4 10Z" fill="#F08A3C"/><path d="M128 304 h30" stroke="#5A3A20" stroke-width="5" stroke-linecap="round"/>' +
-      (rain ? '<rect x="-400" width="1200" height="372" fill="#C3CFD3" opacity=".62"/><path d="M262 168 a24 24 0 0 1 8 -46 a34 34 0 0 1 64 -8 a28 28 0 0 1 30 54Z" fill="#F4F7F7"/><g stroke="#4F7C93" stroke-width="3" stroke-linecap="round"><path d="M280 182 l-6 16 M306 182 l-6 16 M332 182 l-6 16 M358 182 l-6 16 M292 208 l-6 16 M318 208 l-6 16 M344 208 l-6 16"/></g>' : "") + "</svg>";
+  function thisMonth() { return now().getMonth() + 1; }
+  var WX = {
+    1: '<circle cx="16" cy="16" r="7" fill="#F5A22E"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M7 7l3 3M22 22l3 3M25 7l-3 3M10 22l-3 3" stroke="#F5A22E" stroke-width="2.6" stroke-linecap="round"/>',
+    2: '<path d="M9 24a6 6 0 0 1 0-12 8 8 0 0 1 15-1 6.5 6.5 0 0 1 0 13Z" fill="#8FA3AB"/>',
+    3: '<path d="M9 19a5.5 5.5 0 0 1 0-11 7.5 7.5 0 0 1 14-1 6 6 0 0 1 1 12Z" fill="#8FA3AB"/><path d="M11 22l-2 6M17 22l-2 6M23 22l-2 6" stroke="#2F7FB8" stroke-width="2.6" stroke-linecap="round"/>',
+    4: '<path d="M9 19a5.5 5.5 0 0 1 0-11 7.5 7.5 0 0 1 14-1 6 6 0 0 1 1 12Z" fill="#8FA3AB"/><g fill="#5FA6CF"><circle cx="10" cy="25" r="2.2"/><circle cx="17" cy="27" r="2.2"/><circle cx="23" cy="24" r="2.2"/></g>'
+  };
+  // 当日の天気。1週間前より近くなったら出す
+  function weatherPill(e) {
+    var d = Rules.daysLeft(e.date, now());
+    if (d < 0) return "";
+    if (d > 7) return '<div class="wx wait">天気予報は、1週間前から出ます</div>';
+    var w = Weather.on(e.date);
+    if (!w) return "";
+    var label = Weather.name(w.code), wet = /雨|雪/.test(label);
+    return '<a class="wx" href="' + esc(Weather.PAGE) + '" target="_blank" rel="noopener"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">' + (WX[String(w.code).charAt(0)] || WX[2]) + '</svg><span><b>' + esc(label) + '</b><span class="nums">' +
+      (w.max ? '<span class="hi">最高' + esc(w.max) + "°</span>" : "") + (w.min ? '<span class="lo">最低' + esc(w.min) + "°</span>" : "") + (w.pop !== "" ? "<span" + (wet ? ' class="lo"' : "") + ">雨" + esc(w.pop) + "%</span>" : "") +
+      '</span><small>名古屋の予報　出典：気象庁</small></span></a>';
   }
 
   // ---------- 描く ----------
@@ -87,7 +99,7 @@ var App = (function () {
     if (!Demo) return "";
     return '<div class="demo"><label for="scene">ためし用（中身は仮）</label><select id="scene" data-change="scene">' + Object.keys(Demo.scenes).map(function (k) {
       return '<option value="' + k + '"' + (k === Demo.scene ? " selected" : "") + ">" + Demo.scenes[k] + "</option>";
-    }).join("") + "</select></div>";
+    }).join("") + '<optgroup label="季節の絵">' + S.demoMonths.map(function (m) { return '<option value="m' + m + '"' + (S.demoMonth === m ? " selected" : "") + ">" + m + "月</option>"; }).join("") + "</optgroup></select></div>";
   }
   function nav(cur) {
     var a = function (id, ic, label) { return '<a href="#' + id + '"' + (cur === id ? ' aria-current="page"' : "") + ">" + icon(ic) + label + "</a>"; };
@@ -96,7 +108,7 @@ var App = (function () {
   function lineBtn(cls, label) { return '<a class="' + cls + '" href="' + esc(CONFIG.LINE_URL) + '" target="_blank" rel="noopener">' + label + "</a>"; }
 
   function viewLoading() {
-    return '<div class="wrap"><div class="hero">' + art() + '</div><main class="main" aria-busy="true"><div class="card lift"><span role="status">読み込んでいます…</span><div class="skel" style="height:28px;width:70%"></div><div class="skel" style="height:54px"></div></div></main></div>';
+    return '<div class="wrap"><div class="hero">' + Season.art(thisMonth()) + '</div><main class="main" aria-busy="true"><div class="card lift"><span role="status">読み込んでいます…</span><div class="skel" style="height:28px;width:70%"></div><div class="skel" style="height:54px"></div></div></main></div>';
   }
 
   // ---------- ホーム ----------
@@ -109,8 +121,8 @@ var App = (function () {
     var days = e ? Rules.daysText(Rules.daysLeft(e.date, now())) : "";
 
     var top = cancel ? "中止のお知らせ" : st === "done" ? "おわった活動" : isNext ? "つぎのクスカ　" + days : m + "月のクスカ　" + days;
-    var h = '<div class="wrap"><header class="hero">' + art(!!cancel) + '<div class="hero-top"><div class="brand">' + ICON.logo + "クスカてちょう</div>" + lineBtn("pill-btn", "LINEで連絡") + "</div>" +
-      '<div class="hero-text"><div class="t">' + esc(top) + "</div><h1" + (e && e.label.length > 7 ? ' class="long"' : "") + ">" + esc(cancel ? e.label + "は中止" : dateText(e) || m + "月") + '</h1><div class="s">' + esc(title(act, e)) + "</div></div></header>";
+    var h = '<div class="wrap"><header class="hero">' + Season.art(m, !!cancel) + '<div class="hero-top"><div class="brand">' + ICON.logo + "クスカてちょう</div>" + lineBtn("pill-btn", "LINEで連絡") + "</div>" +
+      '<div class="hero-text"><div class="t">' + esc(top) + "</div><h1" + (e && e.label.length > 7 ? ' class="long"' : "") + ">" + esc(cancel ? e.label + "は中止" : dateText(e) || m + "月") + '</h1><div class="s">' + esc(title(act, e)) + "</div>" + (isNext && !cancel ? weatherPill(e) : "") + "</div></header>";
 
     h += '<main class="main">';
     if (cancel) h += cancelCard(cancel, q, e);
@@ -127,15 +139,16 @@ var App = (function () {
       return '<li class="' + (i < n ? "done" : i === n ? "now" : "") + '"' + (i === n ? ' aria-current="step"' : "") + ">" + t + "</li>";
     }).join("") + "</ol>";
   }
-  function kidName(c) { return '<div class="kid-n">' + esc(c.name) + tag(c.type, c.group) + "</div>"; }
+  var SPIN = '<span class="spin" aria-hidden="true"></span>';
+  function kidName(c) { return '<div class="kid-n">' + esc(san(c.name)) + tag(c.type, c.group) + "</div>"; }
   function answerButtons(q, c, noMaybe) {
     var busy = S.busy["ans:" + c.name];
     var opts = q.courseEvent ? [["yes", "day", "日帰りで行く"], ["yes", "stay", "泊まりで行く"]] : [["yes", "", ANS.yes]];
     if (!noMaybe) opts.push(["maybe", "", ANS.maybe]);
     opts.push(["no", "", ANS.no]);
-    return '<div class="ans' + (q.courseEvent ? " course" : "") + '"' + (noMaybe && !q.courseEvent ? ' style="grid-template-columns:1.4fr 1fr"' : "") + ' role="group" aria-label="' + esc(c.name) + 'の出欠">' + opts.map(function (o) {
-      var on = c.answer === o[0] && (o[0] !== "yes" || (c.course || "") === o[1]);
-      return '<button type="button" class="' + o[0] + '" data-act="answer" data-name="' + esc(c.name) + '" data-a="' + o[0] + '" data-course="' + o[1] + '" aria-pressed="' + on + '"' + (busy ? " disabled" : "") + ">" + o[2] + "</button>";
+    return '<div class="ans' + (q.courseEvent ? " course" : "") + '"' + (noMaybe && !q.courseEvent ? ' style="grid-template-columns:1.4fr 1fr"' : "") + ' role="group" aria-label="' + esc(san(c.name)) + 'の出欠">' + opts.map(function (o) {
+      var v = busy || { a: c.answer, course: c.course || "" }, on = v.a === o[0] && (o[0] !== "yes" || v.course === o[1]);
+      return '<button type="button" class="' + o[0] + '" data-act="answer" data-name="' + esc(c.name) + '" data-a="' + o[0] + '" data-course="' + o[1] + '" aria-pressed="' + on + '"' + (busy ? " disabled" : "") + ">" + (busy && on ? SPIN : "") + o[2] + "</button>";
     }).join("") + "</div>";
   }
   function rentalBox(q, c) {
@@ -148,19 +161,19 @@ var App = (function () {
     return "<h2>" + esc(e ? e.label : S.month + "月") + (editing ? "の出欠を変える" : "、来られますか？") + "</h2>" +
       (q.courseEvent ? '<div class="note"><b>日帰り</b>：1日目だけ。15時に大曽根駅で解散します（金山から参加の子も大曽根駅で解散）。<br><b>泊まり</b>：テントに泊まり、2日目の11時ごろに解散します。参加費 ' + yen(q.stayFee) + "。寝袋と椅子は " + yen(q.rentalFee) + "で借りられます（残り" + esc(q.rentalLeft) + "セット）。</div>" : "") +
       q.members.map(function (c) { return '<div class="kid">' + kidName(c) + answerButtons(q, c) + rentalBox(q, c) + "</div>"; }).join("") +
-      '<div class="small" role="status">' + (some && !editing ? esc(join(left.map(function (c) { return c.name; }))) + "の答えがまだです。お休みの子も「お休み」を押してください。" : "押すとすぐに保存されます。") + "</div>" +
+      '<div class="small" role="status">' + (some && !editing ? esc(join(left.map(function (c) { return san(c.name); }))) + "の答えがまだです。お休みの子も「お休み」を押してください。" : "押すとすぐに保存されます。") + "</div>" +
       (editing ? btn("btn p", "editDone", "これでよい", null, left.length > 0) : "");
   }
   function changeBtn() { return btn("btn t", "edit", "出欠を変える"); }
   function maybePart(q) {
     var list = q.members.filter(function (c) { return c.answer === "maybe"; });
     var going = q.members.some(function (c) { return c.answer === "yes"; });
-    return "<h2>" + esc(join(list.map(function (c) { return c.name; }))) + "は検討中です</h2><p>予定がわかったら、ここを押してください。" + (going ? "みんな決まると、まとめてお支払いできます。" : "") + "</p>" +
+    return "<h2>" + esc(join(list.map(function (c) { return san(c.name); }))) + "は検討中です</h2><p>予定がわかったら、ここを押してください。" + (going ? "みんな決まると、まとめてお支払いできます。" : "") + "</p>" +
       list.map(function (c) { return '<div class="kid">' + kidName(c) + answerButtons(q, c, true) + "</div>"; }).join("") + changeBtn();
   }
   function breakdown(q) {
     return '<details><summary>金額のうちわけ</summary>' + q.items.map(function (it) {
-      var name = it.kind === "trial" ? "名簿にないきょうだいの体験　" + it.count + "人" : it.kind === "rental" ? it.name + "　寝袋と椅子" : it.name + (it.course ? "（" + COURSE[it.course] + "）" : "");
+      var name = it.kind === "trial" ? "名簿にないきょうだいの体験　" + it.count + "人" : it.kind === "rental" ? san(it.name) + "　寝袋と椅子" : san(it.name) + (it.course ? "（" + COURSE[it.course] + "）" : "");
       var off = it.kind === "child" ? [["きょうだい割", it.sibling], ["教室割", it.jumpup], ["保護者参加割", it.parent]].filter(function (x) { return x[1]; }) : [];
       return '<div class="bill"><div class="row"><b>' + esc(name) + "</b><b>" + yen(it.amount) + "</b></div>" +
         (off.length ? '<div class="row small"><span>参加費</span><span>' + yen(it.base) + "</span></div>" : "") +
@@ -168,13 +181,13 @@ var App = (function () {
         (it.paid ? '<div class="small">お支払いずみ</div>' : "") + "</div>";
     }).join("") + (q.status === "partial" ? '<div class="bill"><div class="row"><span>お支払いずみ</span><span>−' + yen(q.paidAmount) + "</span></div></div>" : "") + "</details>";
   }
-  function goingNames(q) { return join(q.members.filter(function (c) { return c.answer === "yes"; }).map(function (c) { return c.name; })); }
+  function goingNames(q) { return join(q.members.filter(function (c) { return c.answer === "yes"; }).map(function (c) { return san(c.name); })); }
   function payPart(q) {
     var off = Rules.discount(q);
     return "<h2>" + (q.status === "partial" ? "追加のお支払いがあります" : esc(goingNames(q)) + "の参加、うけつけました") + "</h2>" +
       '<div><div class="row"><span>' + (q.status === "partial" ? "追加の金額" : "参加費") + '</span><span class="big">' + yen(q.due) + "</span></div>" +
       (off ? '<div class="small" style="text-align:right">割引 ' + yen(off) + " を引いた金額です</div>" : "") + "</div>" + breakdown(q) +
-      btn("btn p", "checkout", S.busy.checkout ? "お支払いの画面を開いています…" : "カードで支払う", null, S.busy.checkout) +
+      btn("btn p", "checkout", S.busy.checkout ? SPIN + "お支払いの画面を開いています…" : "カードで支払う", null, S.busy.checkout) +
       '<div class="small">集合時間までにお願いします。カードの情報はクスカには残らず、決済会社（Stripe）が安全に扱います。</div>' + changeBtn();
   }
   function waitPart(q) {
@@ -203,7 +216,7 @@ var App = (function () {
     return "<h2>お休みで、うけつけました</h2>" + (q.refundCheck ? refundNote() : "") + (n ? "<p>つぎは" + esc(dateText(n)) + "です。また会えるのを待っています。</p>" : "") + btn("btn o", "edit", "出欠を変える");
   }
   function donePart(q) {
-    return "<h2>この活動はおわりました</h2>" + q.members.map(function (c) { return '<div class="row"><span>' + esc(c.name) + "</span><b>" + esc(c.answer === "yes" ? "参加" : c.answer === "no" ? "お休み" : "答えなし") + "</b></div>"; }).join("") +
+    return "<h2>この活動はおわりました</h2>" + q.members.map(function (c) { return '<div class="row"><span>' + esc(san(c.name)) + "</span><b>" + esc(c.answer === "yes" ? "参加" : c.answer === "no" ? "お休み" : "答えなし") + "</b></div>"; }).join("") +
       (q.paidAmount ? '<div class="row"><span>お支払い</span><b>' + yen(q.paidAmount) + "</b></div>" : "") + btn("btn o", "month", "つぎの活動へ", { m: S.data.defaultMonth });
   }
   function newsCard(n, e) {
@@ -228,7 +241,7 @@ var App = (function () {
     }
     var saved = S.data.notes[m] || "", text = S.draft === null ? saved : S.draft;
     return h + '<section class="card" style="padding:8px 18px"><details' + (S.draft !== null ? " open" : "") + "><summary>先生に伝えること" + (saved ? "（送信ずみ）" : "") + '</summary><div style="display:flex;flex-direction:column;gap:10px;padding-bottom:10px"><label class="small" for="note">遅れて合流する、体調、アレルギーなど</label><textarea id="note" rows="3" maxlength="300">' + esc(text) + "</textarea>" +
-      btn("btn o", "note", S.busy.note ? "送っています…" : "先生に送る", null, S.busy.note) + "</div></details></section>";
+      btn("btn o", "note", S.busy.note ? SPIN + "送っています…" : "先生に送る", null, S.busy.note) + "</div></details></section>";
   }
 
   // ---------- しおり ----------
@@ -264,9 +277,9 @@ var App = (function () {
     var pending = d.requests.filter(function (r) { return r.status === "pending"; });
     var h = '<div class="wrap"><main class="main pad"><h1 style="padding:0 6px">かぞく</h1>' + d.children.map(function (c) {
       var last = c.name.trim().split(/[\s　]+/).pop();
-      return '<div class="person"><span class="i" aria-hidden="true">' + esc(last.charAt(0)) + "</span><div><b>" + esc(c.name) + "</b>" + tag(c.type, c.group) + ' <span class="small">' + esc(CLASSES[d.me.classId].label) + "</span></div></div>";
+      return '<div class="person"><span class="i" aria-hidden="true">' + esc(last.charAt(0)) + "</span><div><b>" + esc(san(c.name)) + "</b>" + tag(c.type, c.group) + ' <span class="small">' + esc(CLASSES[d.me.classId].label) + "</span></div></div>";
     }).join("") + (sib ? '<div class="note">きょうだい割が付いています。どちらかがお休みの月も、1人500円引きです。</div>' : "") +
-      pending.map(function (r) { return '<div class="note sun"><b>' + esc(r.target) + "</b>を確認しています（" + esc(r.at) + "に申請）</div>"; }).join("");
+      pending.map(function (r) { return '<div class="note sun"><b>' + esc(san(r.target)) + "</b>を確認しています（" + esc(r.at) + "に申請）</div>"; }).join("");
 
     h += '<section class="card" style="gap:0;padding:6px 18px"><details><summary>きょうだいを追加する</summary><form data-form="sibling" style="display:flex;flex-direction:column;gap:12px;padding-bottom:14px"><p>クスカに通っているきょうだいを選んでください。先生が確認すると、この画面に出てきます。</p>' +
       '<div><label class="f" for="rc">クラス</label><select id="rc" data-change="reqClass">' + Object.keys(CLASSES).map(function (id) { return '<option value="' + id + '"' + (id === cls ? " selected" : "") + ">" + CLASSES[id].label + "</option>"; }).join("") + "</select></div>" +
@@ -277,7 +290,7 @@ var App = (function () {
       '<section class="card"><h3>割引について</h3><p><b>きょうだい割</b>　1人500円引き。<br><b>教室割</b>　JUMP UPなど、ほかの教室にも通っているお子さまが対象です。</p></section>' + btn("btn t", "logout", "ログアウト");
     return h + "</main>" + nav("family") + "</div>";
   }
-  function nameOptions(cls) { return '<option value="">選んでください</option>' + (S.data.otherNames[cls] || []).map(function (n) { return "<option>" + esc(n) + "</option>"; }).join(""); }
+  function nameOptions(cls) { return '<option value="">選んでください</option>' + (S.data.otherNames[cls] || []).map(function (n) { return '<option value="' + esc(n) + '">' + esc(san(n)) + "</option>"; }).join(""); }
   function pinField(id, label, ac) { return '<div><label class="f" for="' + id + '">' + label + '</label><input class="pin" id="' + id + '" name="' + id + '" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="' + ac + '" required></div>'; }
 
   // ---------- ログイン ----------
@@ -285,13 +298,13 @@ var App = (function () {
     var L = S.login, body, err = L.error ? '<div class="err" role="alert">' + esc(L.error) + "</div>" : "", j = Store.get("kusuka_join");
     if (L.step === "name") {
       body = '<form class="card" data-form="child"><h2>お子さまを選んでください</h2><input type="text" name="username" autocomplete="username" value="' + esc(L.name ? "クスカ " + L.name : "") + '" tabindex="-1" aria-hidden="true" class="sr">' +
-        '<div><label class="f" for="child">お名前</label><select id="child" name="child" data-change="loginName" required><option value="">選んでください</option>' + L.names.map(function (n) { return "<option" + (n === L.name ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("") + '</select><div class="small">きょうだいは、1人選ぶとみんな出てきます</div></div>' +
-        pinField("pin", "暗証番号（数字4けた）", "current-password") + err + '<button class="btn p"' + (L.busy ? " disabled" : "") + ">" + (L.busy ? "開いています…" : "ひらく") + "</button>" + lineBtn("btn t", "番号を忘れたとき（LINEで聞く）") + btn("btn t", "loginBack", "クラスを選びなおす") + "</form>";
+        '<div><label class="f" for="child">お名前</label><select id="child" name="child" data-change="loginName" required><option value="">選んでください</option>' + L.names.map(function (n) { return '<option value="' + esc(n) + '"' + (n === L.name ? " selected" : "") + ">" + esc(san(n)) + "</option>"; }).join("") + '</select><div class="small">きょうだいは、1人選ぶとみんな出てきます</div></div>' +
+        pinField("pin", "暗証番号（数字4けた）", "current-password") + err + '<button class="btn p"' + (L.busy ? " disabled" : "") + ">" + (L.busy ? SPIN + "確かめています…" : "ひらく") + "</button>" + lineBtn("btn t", "番号を忘れたとき（LINEで聞く）") + btn("btn t", "loginBack", "クラスを選びなおす") + "</form>";
     } else if (j && !L.manual) {
-      body = '<section class="card"><h2>クラスを選んでください</h2><div class="two">' + Object.keys(CLASSES).map(function (id) { return btn("btn o", "joinClass", CLASSES[id].label + "<small>" + CLASSES[id].day + "</small>", { c: id }, L.busy); }).join("") + "</div>" + (L.busy ? '<div role="status">開いています…</div>' : "") + err + "</section>";
+      body = '<section class="card"><h2>クラスを選んでください</h2><div class="two">' + Object.keys(CLASSES).map(function (id) { return btn("btn o", "joinClass", CLASSES[id].label + "<small>" + CLASSES[id].day + "</small>", { c: id }, L.busy); }).join("") + "</div>" + (L.busy ? '<div>' + SPIN + '開いています…</div>' : "") + err + "</section>";
     } else {
       body = '<form class="card" data-form="cls"><h2>クラスと合言葉を入れてください</h2><div><label class="f" for="cls">クラス</label><select id="cls" name="cls">' + Object.keys(CLASSES).map(function (id) { return '<option value="' + id + '"' + (id === L.classId ? " selected" : "") + ">" + CLASSES[id].label + "（" + CLASSES[id].day + "）</option>"; }).join("") + "</select></div>" +
-        '<div><label class="f" for="pw">合言葉</label><input id="pw" name="pw" type="password" autocomplete="off" required><div class="small">LINEのリンクから開くと、入れなくてすみます</div></div>' + err + '<button class="btn p"' + (L.busy ? " disabled" : "") + ">" + (L.busy ? "確認しています…" : "つぎへ") + "</button></form>";
+        '<div><label class="f" for="pw">合言葉</label><input id="pw" name="pw" type="password" autocomplete="off" required><div class="small">LINEのリンクから開くと、入れなくてすみます</div></div>' + err + '<button class="btn p"' + (L.busy ? " disabled" : "") + ">" + (L.busy ? SPIN + "確かめています…" : "つぎへ") + "</button></form>";
     }
     return '<main class="login"><div class="brand">' + ICON.logo.replace('width="34" height="24"', 'width="80" height="56"') + "<h1>クスカてちょう</h1></div>" + body +
       (Demo ? "" : '<div class="foot"><a href="' + CONFIG.OLD_URL + '#/staff-login">先生の方</a><a href="' + CONFIG.OLD_URL + '#/admin-login">本部の方</a></div>') + "</main>";
@@ -301,7 +314,7 @@ var App = (function () {
     if (L.busy) return;
     L.busy = true; L.error = ""; L.classId = cls; draw();
     try {
-      var r = await Server.call("login_class", { classId: cls, password: pw });
+      var r = await call("login_class", { classId: cls, password: pw });
       Store.set("kusuka_join", { c: cls, k: pw });
       S.login = { step: "name", classId: cls, names: r.names, classToken: r.classToken, name: "", error: "" };
     } catch (err) {
@@ -322,9 +335,24 @@ var App = (function () {
     S = fresh(); token(null); S.login.classId = cls; S.login.error = msg || "";
     location.hash = ""; draw();
   }
+  // 通信しているあいだ、画面の下に「保存しています…」などを出す。長くかかるときは、そのことも伝える
+  var LABEL = { answer: "保存しています…", rental: "保存しています…", parent_answer: "保存しています…", trial_count: "保存しています…", note: "", create_checkout: "", confirm_payment: "お支払いを確かめています…", bootstrap: "最新の内容を確かめています…", sibling_request: "申請しています…", change_pin: "番号を変えています…", login_class: "", login_child: "" };
+  // 空のものは、押したボタンの中に「…しています」が出るので、長くかかるときだけ下にも出す
+  var working = [];
+  function showWorking() {
+    var el = document.getElementById("busy"), w = working[working.length - 1];
+    el.innerHTML = w && (w.text || w.slow) ? '<div class="toast ok">' + SPIN + esc(w.slow ? (w.text || "処理しています…") + "（もう少しかかります）" : w.text) + "</div>" : "";
+  }
+  async function call(action, params) {
+    var w = { text: action in LABEL ? LABEL[action] : "処理しています…", slow: false };
+    var t = setTimeout(function () { w.slow = true; showWorking(); }, 5000);
+    working.push(w); if (w.text) clearDone(); showWorking();
+    try { return await Server.call(action, params); }
+    finally { clearTimeout(t); working.splice(working.indexOf(w), 1); showWorking(); }
+  }
   // サーバーを呼ぶ。失敗したら知らせて null を返す。ログインが切れていたら、ログイン画面にもどす
   async function ask(action, params) {
-    try { return await Server.call(action, params); }
+    try { return await call(action, params); }
     catch (err) {
       if (err.code === "auth" && S.session) logout(err.message); else toast(err.message || "うまくいきませんでした。もう一度お試しください。");
       return null;
@@ -347,13 +375,14 @@ var App = (function () {
     else { draw(); if (r) toast("お支払いの確認ができませんでした。時間をおいて、もう一度開いてください。"); }
   }
   // 名前ごとに、サーバーに送って新しい内訳を受けとる
-  async function update(busyKey, action, params) {
+  async function update(busyKey, action, params, what) {
     var m = S.month;
-    S.busy[busyKey] = true; draw();
+    S.busy[busyKey] = params; draw();
     var r = await ask(action, Object.assign({ month: m }, params));
     delete S.busy[busyKey];
     if (r && S.data) { S.data.quotes[m] = r.quote; save(); }
     if (S.data) draw();
+    if (r) toast(what || "保存しました", true);
     return !!r;
   }
   function lineSheet() {
@@ -372,7 +401,7 @@ var App = (function () {
       var q = quote(), c = q.members.filter(function (x) { return x.name === d.name; })[0], m = S.month;
       if (!c || S.busy["ans:" + d.name] || (c.answer === d.a && (c.course || "") === d.course)) return;
       S.justPaid = false;
-      var ok = await update("ans:" + d.name, "answer", { childName: d.name, answer: d.a, course: d.course });
+      var ok = await update("ans:" + d.name, "answer", { childName: d.name, answer: d.a, course: d.course, a: d.a }, san(d.name) + "を「" + (d.course ? COURSE[d.course] + "で行く" : ANS[d.a]) + "」で保存しました");
       var left = sched(m) ? Rules.daysLeft(sched(m).date, now()) : 99;
       if (ok && d.a === "no" && left >= 0 && left <= 7) lineSheet();
     },
@@ -404,7 +433,10 @@ var App = (function () {
     }
   };
   var CHANGE = {
-    scene: function (el) { Demo.pick(el.value); },
+    scene: function (el) {
+      if (el.value.charAt(0) !== "m" || isNaN(+el.value.slice(1))) return Demo.pick(el.value);
+      S.demoMonth = +el.value.slice(1); if (S.data && sched(S.demoMonth)) CLICK.month({ m: S.demoMonth });
+    },
     rental: function (el) { update("rent:" + el.dataset.name, "rental", { childName: el.dataset.name, on: el.checked }); },
     parentAnswer: function (el) { update("parent", "parent_answer", { answer: el.value }); },
     item: function (el) {
@@ -422,10 +454,10 @@ var App = (function () {
       var L = S.login, name = f.child.value, pin = f.pin.value;
       L.name = name; L.busy = true; L.error = ""; draw();
       try {
-        var r = await Server.call("login_child", { classToken: L.classToken, name: name, pin: pin });
+        var r = await call("login_child", { classToken: L.classToken, name: name, pin: pin });
         var s = { token: r.token, role: "parent", classId: r.classId, name: r.name };
         Session.write(s); token(s); S.data = null; S.month = null;
-        go("home"); loadData();
+        go("home"); loadData(); Weather.load().then(function (ok) { if (ok && S.data && S.session) draw(); });
       } catch (err) {
         L.busy = false; L.error = err.message;
         if (err.code === "auth") L.step = "class";
@@ -471,6 +503,7 @@ var App = (function () {
       if (j && j.c) loginClass(j.c, j.k, true);
       return;
     }
+    Weather.load().then(function (ok) { if (ok && S.data && S.session) draw(); });
     if (!(await loadData())) return;
     if (sid) paidBack(sid); else if (paid === "0") toast("お支払いは、まだ終わっていません。");
   }
