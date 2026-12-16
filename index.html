@@ -138,6 +138,15 @@ img{display:block}
 .prep textarea{font-size:17px;line-height:1.6;padding:12px 14px;border-width:2px;border-radius:14px}
 .prep-count{margin:-8px 0 0;text-align:right;font-size:15px;font-weight:700;color:var(--sub)}
 .prep-count.full{color:var(--warn-d)}
+.prep-goal{display:flex;flex-direction:column;gap:6px;background:var(--green-s);border:1px solid var(--green-b);border-radius:14px;padding:12px 16px}
+.prep-goal .k{font-size:12px;font-weight:700;color:var(--green-d)}
+.prep-goal .t{font-size:15px;font-weight:700;line-height:1.5}
+.prep-goal .g{font-family:var(--round);font-size:19px;font-weight:700;line-height:1.45}
+.prep-mine{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 16px;font-size:14px}
+.prep-mine summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--green);cursor:pointer}
+.prep-mine p{margin:0 0 12px;white-space:pre-line}
+.prep-step{display:flex;gap:10px;align-items:flex-start}
+.prep-step b{flex:none;width:32px;height:32px;margin-top:10px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px}
 .prep .must{margin:0;font-size:14px;font-weight:700;color:var(--warn-d)}
 .prep-ans{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.6;white-space:pre-line}
 .saving{font-size:12px;color:var(--sub);min-height:18px}
@@ -1213,7 +1222,7 @@ var ACTIONS = {
     }
     renderStaff(); window.scrollTo(0, 0);
   },
-  prepRestart: function (el) { store(prepDraftKey(Number(el.dataset.p))); ACTIONS.prepPart(el); },
+  prepRestart: function (el) { S.prep.rows = {}; store(prepDraftKey(Number(el.dataset.p))); ACTIONS.prepPart(el); },
   prepExit: function () {
     prepKeepText(); prepSaveDraft();
     S.prep.part = null; renderStaff(); window.scrollTo(0, 0);
@@ -1231,6 +1240,19 @@ var ACTIONS = {
     if (P.busy) return;
     P.ans[q.no] = el.dataset.v; prepSaveDraft(); renderStaff();
     setTimeout(prepForward, 260);
+  },
+  prepMulti: function (el) {
+    var P = S.prep, q = prepList()[P.step], all = prepInfo(q, "").multi, now = String(P.ans[q.no] || "").split("、");
+    var v = el.dataset.v, on = now.indexOf(v) >= 0;
+    P.ans[q.no] = all.filter(function (x) { return x === v ? !on : now.indexOf(x) >= 0; }).join("、");
+    prepSaveDraft(); renderStaff();
+  },
+  prepAddStep: function () {
+    var q = prepList()[S.prep.step], rows;
+    prepKeepSteps(q); rows = prepSteps(q);
+    if (rows.length < PREP_STEP_MAX) rows.push("");
+    prepSaveDraft(); renderStaff();
+    var all = document.querySelectorAll(".prepStep"); if (all.length) all[all.length - 1].focus();
   },
   prepNext: function () {
     var P = S.prep, q = prepList()[P.step];
@@ -1387,13 +1409,14 @@ document.addEventListener("change", function (e) {
   if (fn) fn(el, e);
 });
 document.addEventListener("input", function (e) {
-  if (e.target.id !== "prepText") return;
+  var isStep = e.target.classList.contains("prepStep");
+  if (e.target.id !== "prepText" && !isStep) return;
   prepKeepText(); prepSaveDraft();
   var btn = document.getElementById("prepNextBtn");
   if (!btn || S.prep.busy) return;
   var cnt = document.getElementById("prepCount");
   if (cnt) { var mx = Number(cnt.dataset.max); cnt.textContent = prepCountText(e.target.value, mx); cnt.classList.toggle("full", e.target.value.length >= mx); }
-  var empty = !e.target.value.trim(), last = btn.dataset.last === "1";
+  var empty = isStep ? !S.prep.ans[prepList()[S.prep.step].no] : !e.target.value.trim(), last = btn.dataset.last === "1";
   btn.disabled = empty;
   btn.className = "btn " + (empty ? "btn-off" : "btn-primary");
   btn.textContent = empty ? (last ? "書くと送れます" : "書くと進めます") : (last ? "送る" : "次へ");
@@ -1836,7 +1859,44 @@ function prepSkipped(qs, i) {
 // 質問文に「（100字まで）」と書くと、その字数で止まる（書かなければ1000字まで）
 function prepMax(q) { var m = String(q.q || "").match(/(\d+)\s*字まで/); return m ? Number(m[1]) : 1000; }
 function prepCountText(v, max) { var n = String(v || "").length; return n + " / " + max + "字" + (n >= max ? "（ここまでです）" : ""); }
+// 本文の行のはじめに書く印：【時間】【ゴール】は上の枠に出す。【質問】はその先生への質問文になる。【手順】は①②③と足していく形にする
+// 「シード：」のようにクラス名から始めると、そのクラスの先生にだけ出る
+function prepInfo(q, group) {
+  var r = { time: [], goal: [], ask: "", steps: false, multi: [], rule: [], body: [] };
+  String(q.body || "").split("\n").forEach(function (line) {
+    var m = line.match(/^【(時間|ゴール|質問|手順|いくつでも|約束)】\s*(.*)$/);
+    if (!m) { r.body.push(line); return; }
+    var c = m[2].match(/^(シード|ホップ|ウィング|ソアー)：\s*(.*)$/), t = m[2];
+    if (c) { if (c[1] !== group) return; t = c[2]; }
+    if (m[1] === "時間") r.time.push(t);
+    else if (m[1] === "ゴール") r.goal.push(t);
+    else if (m[1] === "約束") r.rule.push(t);
+    else if (m[1] === "質問") r.ask = t;
+    else if (m[1] === "いくつでも") r.multi = t.split("、").filter(Boolean);
+    else r.steps = true;
+  });
+  r.body = r.body.join("\n");
+  return r;
+}
+var PREP_NUM = "①②③④⑤⑥⑦⑧⑨⑩", PREP_STEP_MAX = 10;
+function prepSteps(q) {
+  var P = S.prep;
+  P.rows = P.rows || {};
+  var key = prepDraftKey() + "_" + q.no;
+  if (!P.rows[key]) {
+    P.rows[key] = String(P.ans[q.no] || "").split("\n").map(function (x) { return x.replace(/^[①-⑩]\s*/, ""); }).filter(function (x) { return x.trim(); });
+    while (P.rows[key].length < 3) P.rows[key].push("");
+  }
+  return P.rows[key];
+}
+function prepKeepSteps(q) {
+  var rows = prepSteps(q);
+  document.querySelectorAll(".prepStep").forEach(function (el) { rows[Number(el.dataset.i)] = el.value.replace(/\n/g, " "); });
+  S.prep.ans[q.no] = rows.filter(function (x) { return x.trim(); }).map(function (x, i) { return PREP_NUM[i] + " " + x.trim(); }).join("\n");
+}
 function prepKeepText() {
+  var sq = prepList()[S.prep.step];
+  if (sq && document.querySelector(".prepStep")) { prepKeepSteps(sq); return; }
   var el = document.getElementById("prepText"), q = prepList()[S.prep.step];
   if (el && q) S.prep.ans[q.no] = el.value;
 }
@@ -1921,7 +1981,7 @@ function prepBody() {
       else if (done) {
         qs.forEach(function (q) {
           var a = d.mine[part][q.no];
-          if (q.kind !== "read" && a) h += '<div class="prep-ans"><span class="small">' + esc(q.q) + "</span><b>" + esc(a) + "</b></div>";
+          if (q.kind !== "read" && a) h += '<div class="prep-ans"><span class="small">' + esc(prepInfo(q, me.group).ask || q.q) + "</span><b>" + esc(a) + "</b></div>";
         });
         h += '<button type="button" class="btn btn-outline" data-act="prepPart" data-p="' + part + '">答え直す</button>';
       } else {
@@ -1939,20 +1999,37 @@ function prepBody() {
   var a = P.ans[q.no] === undefined ? "" : String(P.ans[q.no]);
   var w = '<div class="prep"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small" style="font-size:13px">' + esc(title) + "｜第" + P.part + '部</span><b style="font-size:14px">' + pos + " / " + shown.length + "</b></div>" +
     '<div class="prep-bar"><div style="width:' + Math.round((pos - 1) / shown.length * 100) + '%"></div></div>';
+  var info = prepInfo(q, me.group);
+  if (info.time.length || info.goal.length || info.rule.length) {
+    w += '<div class="prep-goal">' + (info.time.length ? '<span class="k">時間</span>' + info.time.map(function (t) { return '<span class="t">' + esc(t) + "</span>"; }).join("") : "") +
+      (info.goal.length ? '<span class="k">' + (me.group ? esc(me.group) + "の" : "") + "ゴール</span>" + info.goal.map(function (t) { return '<span class="g">' + esc(t) + "</span>"; }).join("") : "") +
+      (info.rule.length ? '<span class="k">全員の約束</span>' + info.rule.map(function (t) { return '<span class="g">' + esc(t) + "</span>"; }).join("") : "") + "</div>";
+  }
+  if (P.part === 2 && q.kind === "text") {
+    var mine1 = (d.parts[1] || []).filter(function (x) { return x.kind === "text" && (d.mine[1] || {})[x.no] && !/保護者へのひとこと/.test(x.q); });
+    if (mine1.length) w += '<details class="prep-mine"><summary>第1部で書いたことを見る</summary>' + mine1.map(function (x) {
+      return '<span class="small">' + esc(x.q) + "</span><p>" + esc(d.mine[1][x.no]) + "</p>"; }).join("") + "</details>";
+  }
   if (q.kind === "read") {
-    w += "<h1>" + esc(q.q) + '</h1><p class="prep-read">' + esc(q.body) + "</p>" +
+    w += "<h1>" + esc(q.q) + '</h1><p class="prep-read">' + esc(info.body) + "</p>" +
       '<button type="button" class="btn btn-primary" style="min-height:60px;font-size:17px" data-act="prepNext"' + (P.busy ? " disabled" : "") + ">" + (P.busy ? "送っています…" : "読みました") + "</button>";
   } else if (q.kind === "choice") {
     w += "<h1>" + esc(q.q) + '</h1><p class="muted">えらぶと次に進みます。</p>' + q.options.map(function (o) {
       return '<button type="button" class="prep-opt" data-act="prepPick" data-v="' + esc(o) + '" aria-pressed="' + (a === o) + '"' + (P.busy ? " disabled" : "") + ">" + esc(o) + "</button>";
     }).join("");
   } else {
-    var empty = !a.trim(), max = prepMax(q);
-    w += '<h1><label for="prepText">' + esc(q.q) + '</label></h1><p class="must">' + (last ? "さいごの質問です。書くと送れます。" : "書くと次に進めます。") + "</p>" +
-      '<textarea id="prepText" rows="5" maxlength="' + max + '" placeholder="' + esc(q.body) + '">' + esc(a) + "</textarea>" +
-      (max < 1000 ? '<p id="prepCount" class="prep-count" data-max="' + max + '">' + prepCountText(a, max) + "</p>" : "") +
+    var empty = !a.trim(), max = prepMax(q), rows = info.steps ? prepSteps(q) : null;
+    w += '<h1><label for="' + (rows ? "prepStep0" : "prepText") + '">' + esc(info.ask || q.q) + '</label></h1><p class="must">' + (info.multi.length ? "いくつでも選べます。" : last ? "さいごの質問です。書くと送れます。" : "書くと次に進めます。") + "</p>" +
+      (info.multi.length ? info.multi.map(function (o) {
+        var on = a.split("、").indexOf(o) >= 0;
+        return '<button type="button" class="prep-opt" data-act="prepMulti" data-v="' + esc(o) + '" aria-pressed="' + on + '">' + (on ? "✓ " : "") + esc(o) + "</button>";
+      }).join("") : rows ? rows.map(function (v, i) {
+        return '<div class="prep-step"><b>' + (i + 1) + '</b><textarea class="prepStep" id="prepStep' + i + '" data-i="' + i + '" rows="2" maxlength="90" aria-label="手順' + (i + 1) + '" placeholder="' + esc(i === 0 ? info.body : i === 1 ? "そのあとは？" : "") + '">' + esc(v) + "</textarea></div>";
+      }).join("") + (rows.length < PREP_STEP_MAX ? '<button type="button" class="btn btn-outline" data-act="prepAddStep">まだありますか？ 手順を足す</button>' : "") :
+      '<textarea id="prepText" rows="5" maxlength="' + max + '" placeholder="' + esc(info.body) + '">' + esc(a) + "</textarea>") +
+      (!rows && !info.multi.length && max < 1000 ? '<p id="prepCount" class="prep-count" data-max="' + max + '">' + prepCountText(a, max) + "</p>" : "") +
       '<button type="button" id="prepNextBtn" class="btn ' + (empty ? "btn-off" : "btn-primary") + '" style="min-height:60px;font-size:17px" data-act="prepNext" data-last="' + (last ? 1 : 0) + '"' + (empty || P.busy ? " disabled" : "") + ">" +
-      (P.busy ? "送っています…" : empty ? (last ? "書くと送れます" : "書くと進めます") : (last ? "送る" : "次へ")) + "</button>";
+      (P.busy ? "送っています…" : empty ? (info.multi.length ? "選ぶと進めます" : last ? "書くと送れます" : "書くと進めます") : (last ? "送る" : "次へ")) + "</button>";
   }
   w += '<div style="display:flex;justify-content:space-between">' +
     (P.step > 0 ? '<button type="button" class="link" data-act="prepBack">もどる</button>' : "<span></span>") +
@@ -2004,7 +2081,7 @@ function adminPrep() {
       var list = d.answers.filter(function (a) { return a.part === part && a.no === q.no; });
       h += '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line2);padding-top:12px"><b style="font-size:15px">' + esc(q.q) + "</b>" +
         (list.length ? list.map(function (a) {
-          return '<div class="prep-ans"><span class="small">' + esc(a.teacher) + (a.group ? "・" + esc(a.group) : "") + "</span><span>" + esc(a.a) + "</span></div>";
+          return '<div class="prep-ans"><span class="small">' + esc(a.teacher) + (a.group ? "・" + esc(a.group) : "") + (prepInfo(q, a.group).ask ? "<br>" + esc(prepInfo(q, a.group).ask) : "") + "</span><span>" + esc(a.a) + "</span></div>";
         }).join("") : '<span class="small">まだ回答がありません</span>') + "</div>";
     });
     h += "</section>";
