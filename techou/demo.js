@@ -25,7 +25,7 @@ var Demo = (function () {
 
   function quote(m) {
     var camp = m === 3, notready = scene === "wait" || m > 4;
-    var kids = [["見本 はな", "hop"], ["見本 そら", "seed"]].map(function (k) { return Object.assign({ name: k[0], type: k[1] }, db.ans[m][k[0]], { rental: !!db.rental[k[0]] && camp }); });
+    var kids = [["見本 はな", "hop", "②ホップ"], ["見本 そら", "hop", "①シード"]].map(function (k) { return Object.assign({ name: k[0], type: k[1], group: k[2] }, db.ans[m][k[0]], { rental: !!db.rental[k[0]] && camp }); });
     var items = [], left = 4 - kids.filter(function (k) { return k.rental; }).length;
     kids.forEach(function (k) {
       if (k.answer !== "yes") return;
@@ -47,7 +47,7 @@ var Demo = (function () {
     var news = { change: [{ status: "change", message: "電車の時刻が変わったため、集合が 8:45 から 9:15 になります。場所と、15:00の解散は変わりません。" }], cancel: [{ status: "cancel", message: "大雨の予報のため、4月4日の活動を中止にします。楽しみにしてくれていたのに、ごめんなさい。" }], open: [{ status: "open", message: "小雨の予報ですが、行います。レインコートを持ってきてください。" }] }[scene] || [];
     return {
       me: { name: "見本 はな", classId: "kanayama" }, classInfo: { hasSoar: true },
-      children: [{ name: "見本 はな", type: "hop", hasSibling: true }, { name: "見本 そら", type: "seed", hasSibling: true }],
+      children: [{ name: "見本 はな", type: "hop", group: "②ホップ", hasSibling: true }, { name: "見本 そら", type: "hop", group: "①シード", hasSibling: true }],
       schedule: MONTHS.map(function (x) { var m = +x[0].split("-")[1]; return { month: m, date: x[0], label: x[1], dow: x[2], status: m < db.month ? "done" : m === db.month ? "next" : "wait" }; }),
       acts: { 3: act("いつもの公園", "「一年のしめくくりキャンプ」", "8:45", "15:00"), 4: act("いつもの公園", "「春のごはんと、名前ビンゴ」\nみんなで春のごはんを作ります。", scene === "change" ? "9:15" : "8:45", "15:00") },
       items: { 3: ["水筒", "帽子", "着替え", "軍手"], 4: ["水筒", "帽子", "着替え", "軍手", "ICカード（電車代）"] },

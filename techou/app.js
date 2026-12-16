@@ -26,7 +26,11 @@ var App = (function () {
   }
   function yen(n) { return Number(n || 0).toLocaleString("ja-JP") + "円"; }
   function join(list) { return list.join("と"); }
-  function tag(t) { return '<span class="tag ' + esc(t) + '">' + esc(TYPES[t] || t) + "</span>"; }
+  // クラスの札。名簿のグループ（シードなど）がサーバーから来ればそれを、来なければ今の区分（HOP・SOAR）を出す
+  function tag(t, group) {
+    var k = group && Object.keys(TYPES).filter(function (x) { return String(group).indexOf(TYPES[x]) >= 0; })[0];
+    return '<span class="tag ' + esc(k || t) + '">' + esc(k ? TYPES[k] : String(t).toUpperCase()) + "</span>";
+  }
   function now() { return Demo ? Demo.now() : new Date(); }
   function sched(m) { return S.data.schedule.filter(function (e) { return e.month === m; })[0] || null; }
   function dateText(e) { return e ? e.label + "（" + e.dow + "）" : ""; }
@@ -123,7 +127,7 @@ var App = (function () {
       return '<li class="' + (i < n ? "done" : i === n ? "now" : "") + '"' + (i === n ? ' aria-current="step"' : "") + ">" + t + "</li>";
     }).join("") + "</ol>";
   }
-  function kidName(c) { return '<div class="kid-n">' + esc(c.name) + tag(c.type) + "</div>"; }
+  function kidName(c) { return '<div class="kid-n">' + esc(c.name) + tag(c.type, c.group) + "</div>"; }
   function answerButtons(q, c, noMaybe) {
     var busy = S.busy["ans:" + c.name];
     var opts = q.courseEvent ? [["yes", "day", "日帰りで行く"], ["yes", "stay", "泊まりで行く"]] : [["yes", "", ANS.yes]];
@@ -260,7 +264,7 @@ var App = (function () {
     var pending = d.requests.filter(function (r) { return r.status === "pending"; });
     var h = '<div class="wrap"><main class="main pad"><h1 style="padding:0 6px">かぞく</h1>' + d.children.map(function (c) {
       var last = c.name.trim().split(/[\s　]+/).pop();
-      return '<div class="person"><span class="i" aria-hidden="true">' + esc(last.charAt(0)) + "</span><div><b>" + esc(c.name) + "</b>" + tag(c.type) + ' <span class="small">' + esc(CLASSES[d.me.classId].label) + "</span></div></div>";
+      return '<div class="person"><span class="i" aria-hidden="true">' + esc(last.charAt(0)) + "</span><div><b>" + esc(c.name) + "</b>" + tag(c.type, c.group) + ' <span class="small">' + esc(CLASSES[d.me.classId].label) + "</span></div></div>";
     }).join("") + (sib ? '<div class="note">きょうだい割が付いています。どちらかがお休みの月も、1人500円引きです。</div>' : "") +
       pending.map(function (r) { return '<div class="note sun"><b>' + esc(r.target) + "</b>を確認しています（" + esc(r.at) + "に申請）</div>"; }).join("");
 
