@@ -137,6 +137,10 @@ img{display:block}
 .prep-opt[aria-pressed="true"]{background:var(--green);color:#fff}
 .prep textarea{font-size:17px;line-height:1.6;padding:12px 14px;border-width:2px;border-radius:14px}
 .prep-count{margin:-8px 0 0;text-align:right;font-size:15px;font-weight:700;color:var(--sub)}
+.hs-banner{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;border-radius:16px;padding:14px 18px;color:#fff;background:var(--green)}
+.hs-banner.ozone{background:#6A3D9A}
+.hs-banner b{font-family:var(--round);font-size:28px;line-height:1.3}
+.hs-banner span{font-size:15px;font-weight:700}
 .hs-nav{display:flex;gap:4px}
 .hs-nav button{flex:1;min-width:0;height:40px;border-radius:20px;border:1px solid var(--field);background:var(--surface);font-size:14px;font-weight:700;padding:0}
 .hs-nav button.done{background:var(--green-s);border-color:var(--green);color:var(--green)}
@@ -1874,7 +1878,11 @@ function hsLoad(d) {
 function hsSave(d, h) { h.at = Date.now(); store(hsKey(d), h); }
 function hsMonth(m, n) { return (m - 1 + n) % 12 + 1; }
 function hsTitle(x, d) { return x.prep ? hsMonth(d.month, x.prep) + "月" + (x.prep === 1 ? "の" : "") + x.t : x.t; }
-function hsMsgText(h) { return "【" + (prepName() || "名前") + "】\n" + String(h.msg || "").trim(); }
+function hsMsgText(h) { var d = S.staff.data; return CLASSES[d.classId].short + " " + d.dateLabel + "\n【" + (prepName() || "名前") + "】\n" + String(h.msg || "").trim(); }
+// どちらの教室の反省会かが、ひと目でわかるように（金山＝緑、大曽根＝紫）
+function hsBanner(d) {
+  return '<div class="hs-banner ' + d.classId + '"><b>' + esc(CLASSES[d.classId].short) + "クラス</b><span>" + esc(d.dateLabel) + "の反省会</span></div>";
+}
 function hanseiBody(d) {
   var h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1), x = HANSEI[i], last = i === HANSEI.length - 1;
   var o = '<div class="prep"><nav class="hs-nav" aria-label="反省会の流れ">' + HANSEI.map(function (y, j) {
@@ -2266,7 +2274,7 @@ function renderStaff() {
   var titles = STAFF_TITLES;
   if (tab === "resume" && resumeSig(d)) store("kusuka_seen_resume_" + d.month, resumeSig(d));
   var body = tab === "prep" ? prepBody() :
-    tab === "hansei" ? monthSel + hanseiBody(d) :
+    tab === "hansei" ? hsBanner(d) + monthSel + hanseiBody(d) :
     tab === "resume" ? monthSel + resumeBody(d) :
     monthSel + photoRulesBox() + checkBody(d) +
     '<div class="small" style="text-align:center">' + (S.staff.syncState === "saving" ? '<span class="spin"></span> 保存中…' : "ほかのスタッフのチェックも30秒ごとに反映・最終 " + esc(S.staff.syncedAt)) +
