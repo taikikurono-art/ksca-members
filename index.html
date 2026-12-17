@@ -137,6 +137,17 @@ img{display:block}
 .prep-opt[aria-pressed="true"]{background:var(--green);color:#fff}
 .prep textarea{font-size:17px;line-height:1.6;padding:12px 14px;border-width:2px;border-radius:14px}
 .prep-count{margin:-8px 0 0;text-align:right;font-size:15px;font-weight:700;color:var(--sub)}
+.hs-nav{display:flex;gap:4px}
+.hs-nav button{flex:1;min-width:0;height:40px;border-radius:20px;border:1px solid var(--field);background:var(--surface);font-size:14px;font-weight:700;padding:0}
+.hs-nav button.done{background:var(--green-s);border-color:var(--green);color:var(--green)}
+.hs-nav button[aria-current]{background:var(--green);border-color:var(--green);color:#fff}
+.hs-ck{display:flex;gap:12px;align-items:center;min-height:48px;padding:6px 0;border:0;border-top:1px solid var(--line2);background:none;text-align:left;font-size:15px}
+.hs-ck i{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--field);font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}
+.hs-ck[aria-pressed="true"] i{background:var(--green);border-color:var(--green)}
+.hs-team{display:flex;flex-direction:column;gap:6px;font-size:13px}
+.hs-kids{display:flex;flex-wrap:wrap;gap:8px}
+.hs-kids button{min-height:44px;border-radius:22px;border:1px solid var(--field);background:var(--surface);padding:0 14px;font-size:15px}
+.hs-kids button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
 .prep-count.full{color:var(--warn-d)}
 .prep-goal{display:flex;flex-direction:column;gap:6px;background:var(--green-s);border:1px solid var(--green-b);border-radius:14px;padding:12px 16px}
 .prep-goal .k{font-size:12px;font-weight:700;color:var(--green-d)}
@@ -1209,6 +1220,20 @@ var ACTIONS = {
   staffTab: function (el) { S.staff.tab = el.dataset.t; renderStaff(); window.scrollTo(0, 0); if (el.dataset.t === "prep" && !S.prep.data) loadPrep(); },
 
   // 準備の質問
+  photoToggle: function () { S.staff.photoOpen = !S.staff.photoOpen; if (S.staff.photoOpen) store("kusuka_seen_photo", PHOTO_RULES_VER); renderStaff(); },
+  hsGo: function (el) { var d = S.staff.data, h = hsLoad(d); h.step = Number(el.dataset.i); hsSave(d, h); renderStaff(); window.scrollTo(0, 0); },
+  hsNext: function () {
+    var d = S.staff.data, h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1);
+    h.done[i] = 1; if (i < HANSEI.length - 1) h.step = i + 1;
+    hsSave(d, h); renderStaff(); window.scrollTo(0, 0);
+  },
+  hsTick: function (el) { var d = S.staff.data, h = hsLoad(d), k = el.dataset.k; if (h.ck[k]) delete h.ck[k]; else h.ck[k] = 1; hsSave(d, h); renderStaff(); },
+  hsCopy: async function () {
+    var h = hsLoad(S.staff.data);
+    if (!String(h.msg || "").trim()) { toast("メッセージを書いてからコピーしてください"); return; }
+    try { await navigator.clipboard.writeText(hsMsgText(h)); toast("コピーしました。LINEに貼って送ってください", true); } catch (e) { toast("コピーできませんでした。文字を長押しして選んでください"); }
+  },
+  hsPrep: function (el) { S.prep.month = Number(el.dataset.m); S.prep.data = null; S.prep.part = null; S.staff.tab = "prep"; renderStaff(); window.scrollTo(0, 0); loadPrep(); },
   prepWho: function (el) { store("kusuka_staff_name", el.dataset.n); S.prep.data = null; renderStaff(); loadPrep(); },
   prepWhoReset: function () { store("kusuka_staff_name"); S.prep.part = null; renderStaff(); },
   prepPart: function (el) {
@@ -1691,7 +1716,7 @@ function startStaffPolling() {
     if (document.hidden || !S.session || S.session.role !== "staff" || S.staff.syncState) return;
     try {
       var fresh = await api("staff_list", { month: S.staff.month });
-      S.staff.data = fresh; S.staff.syncedAt = nowHM(); if (["photo", "prep"].indexOf(S.staff.tab || "check") < 0) renderStaff();
+      S.staff.data = fresh; S.staff.syncedAt = nowHM(); if (["hansei", "prep"].indexOf(S.staff.tab || "check") < 0) renderStaff();
     } catch (e) {}
   }, 30000);
 }
@@ -1774,12 +1799,83 @@ function photoRulesBody() {
     "<li><b>顔が写らない写真も3枚。</b>後ろ姿、手元、火や料理。Instagramでそのまま使えます。</li>" +
     "<li><b>子どもの目の高さで。</b>しゃがんで撮ると、表情がよく写ります。</li></ul></section>" +
     '<section class="card" aria-label="気をつけること"><h2 style="margin:0;font-size:15px">気をつけること</h2><ul class="plain">' +
-    "<li>撮った写真は、活動日の夜から翌日までに共有アルバムへ入れてください。</li>" +
+    "<li>撮った写真は、活動のあとの反省会で「クスカ追加用アルバム」へ入れます。</li>" +
     "<li>公園の遊具で遊んでいるときの写真は、撮らなくて大丈夫です。</li>" +
     "<li>外に出す写真（Instagramなど）は、たいき先生が選びます。</li>" +
     "<li>先生個人のSNSに、活動中の子どもの写真は載せないでください。クスカの投稿のシェアは大歓迎です。</li>" +
     "<li>安全がいちばん。火や刃物のそばでは、撮るより先に子どもを見てください。</li></ul></section>";
 }
+
+// 撮影ルールは「当日チェック」の中で開く。30秒ごとの更新で閉じないように、開いているかを覚えておく
+function photoRulesBox() {
+  var open = !!S.staff.photoOpen, fresh = load("kusuka_seen_photo") !== PHOTO_RULES_VER;
+  return '<button type="button" class="link-row" style="background:var(--surface);border:1px solid var(--line);min-height:54px" data-act="photoToggle" aria-expanded="' + open + '"><span>撮影のルール' +
+    (fresh ? '<span class="pill warn" style="margin-left:8px">見てください</span>' : "") + '</span><span style="color:var(--green)">' + (open ? "とじる" : "ひらく") + "</span></button>" + (open ? photoRulesBody() : "");
+}
+
+// =============================================================
+// 反省会の進行（解散してからポストに入れるまでを、1つずつ進める。記録はこの端末の中だけ）
+// =============================================================
+var HANSEI = [
+  { t: "ベストショットを決める", w: "解散したその場で・みんな", d: "1人の子に1枚。家に届く写真です。", kids: "shot", kd: "選んだ子", l: [["みんな", ["選んだ写真を、責任者のスマホに送った"]]] },
+  { t: "二手に分かれる", w: "責任者／スタッフ", d: "印刷と店さがしを、同時に進めます。", l: [["責任者：印刷", ["ファミマなどで、ベストショットを印刷する"]], ["スタッフ：店さがし", ["ファミレスなど、作業できる店を探す", "封筒・シート・案内・ペンを持っていく", "決まった店を、責任者にLINEで送る"]]] },
+  { t: "アルバムの写真をしぼる", w: "店に入ったら・スタッフ", d: "「のこす写真だけが入っている」状態にします。", l: [["スタッフ", ["撮った写真を「クスカ追加用アルバム」に入れた", "自分の写真から、ぶれ・似た写真を外した", "他のお客さんの顔が大きく写った写真を外した"]], ["責任者", ["残った写真を全部、保護者に見せるアルバムに追加した"]]] },
+  { t: "メッセージを書く", w: "みんな", d: "保護者への配信文に入ります。", msg: true },
+  { t: "配信文を確認する", w: "責任者", d: "みんなのメッセージを入れて、保護者に送る文を作ります。", l: [["責任者", ["全員のメッセージを入れた", "アルバムのリンクを入れた", "事実とちがうところがないか読んだ"]]] },
+  { t: "写真にコメントを書く", w: "写真が届いたら・みんな", d: "担当したスタッフが、その子への一言を。", kids: "comment", kd: "書けた子" },
+  { t: "封筒に入れる", w: "みんな", d: "ほかの子の写真や住所が届かないように、2人で確かめます。", kids: "envelope", kd: "できた子", l: [["1つの封筒に入れるもの", ["コメントを書いた写真", "ふりかえりシート（その子のクラスのもの）", "次の案内"]], ["封をする前に", ["宛名と写真の子が同じか、別のスタッフがもう一度見た", "切手を貼った"]]] },
+  { t: "第2部を見直す", w: "スタッフそれぞれ", d: "もう答えてあるので、必要なところだけ直します。", prep: 1, l: [["みんなで確かめる", ["詳しいタイムテーブルを見て、無理がないか確かめた", "仕事の分担で、重なりと空きを決めた", "足りない道具や食材を、責任者に伝えた"]]] },
+  { t: "の質問に答える", w: "みんな", d: "今日の活動が新しいうちに、次の次の活動を考えます。", prep: 2, l: [["帰る前に", ["スタッフ全員が第1部を送った", "封筒をポストに入れた", "配信文を保護者に送った"]]] }
+];
+function hsKey(d) { return "kusuka_hansei_" + d.classId + "_" + d.month; }
+function hsLoad(d) {
+  var h = load(hsKey(d));
+  // 去年の同じ月の記録が残っていたら、新しく始める
+  if (!h || Date.now() - (h.at || 0) > 120 * 864e5) h = { step: 0, ck: {}, done: {}, msg: "" };
+  return h;
+}
+function hsSave(d, h) { h.at = Date.now(); store(hsKey(d), h); }
+function hsMonth(m, n) { return (m - 1 + n) % 12 + 1; }
+function hsTitle(x, d) { return x.prep ? hsMonth(d.month, x.prep) + "月" + (x.prep === 1 ? "の" : "") + x.t : x.t; }
+function hsMsgText(h) { return "【" + (prepName() || "名前") + "】\n" + String(h.msg || "").trim(); }
+function hanseiBody(d) {
+  var h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1), x = HANSEI[i], last = i === HANSEI.length - 1;
+  var o = '<div class="prep"><nav class="hs-nav" aria-label="反省会の流れ">' + HANSEI.map(function (y, j) {
+    return '<button type="button" data-act="hsGo" data-i="' + j + '" class="' + (h.done[j] ? "done" : "") + '"' + (j === i ? ' aria-current="step"' : "") + ' aria-label="' + (j + 1) + " " + esc(hsTitle(y, d)) + '">' + (j + 1) + "</button>";
+  }).join("") + '</nav><div class="title"><span class="eyebrow">' + (i + 1) + " / " + HANSEI.length + "　" + esc(x.w) + "</span><h1>" + esc(hsTitle(x, d)) + '</h1><span class="s">' + esc(x.d) + "</span></div>";
+  if (x.kids) {
+    var came = d.children.filter(function (c) { return c.checked; }), kids = came.length ? came : d.children;
+    var on = function (c) { return !!h.ck[x.kids + "|" + c.name]; }, n = kids.filter(on).length, teams = [];
+    kids.forEach(function (c) { var g = c.group || "グループなし"; if (teams.indexOf(g) < 0) teams.push(g); });
+    o += '<section class="card"><div class="card-head"><h2>' + esc(x.kd) + '</h2><b style="font-family:var(--round);font-size:26px;color:' + (kids.length && n === kids.length ? "var(--green)" : "var(--warn)") + '">' + n + ' <span style="font-size:15px;color:var(--sub)">/ ' + kids.length + "人</span></b></div>" +
+      (!kids.length ? '<p class="muted">この月に参加するお子さまがいません。</p>' : (came.length ? "" : '<p class="muted">当日チェックがまだなので、参加予定の子を全員出しています。</p>') +
+      teams.map(function (g) {
+        return '<div class="hs-team"><b>' + esc(g) + '</b><div class="hs-kids">' + kids.filter(function (c) { return (c.group || "グループなし") === g; }).map(function (c) {
+          return '<button type="button" data-act="hsTick" data-k="' + esc(x.kids + "|" + c.name) + '" aria-pressed="' + on(c) + '">' + (on(c) ? "✓ " : "") + esc(c.name) + "</button>";
+        }).join("") + "</div></div>";
+      }).join("")) + "</section>";
+  }
+  if (x.msg) {
+    o += '<section class="card"><label for="hsMsg"><b>今日いちばん心に残った子どもの姿と、感じたこと</b></label><p class="muted">100字まで。お子さんの名前は書きません。</p>' +
+      '<textarea id="hsMsg" rows="5" maxlength="100" placeholder="例：重いカートを3人で押し上げたあと、顔を見合わせて笑っていたのが忘れられません。">' + esc(h.msg) + '</textarea><p id="hsCount" class="prep-count" style="margin:0">' + prepCountText(h.msg, 100) + "</p>" +
+      '<button type="button" class="btn btn-outline" data-act="hsCopy">コピーして、責任者にLINEで送る</button></section>';
+  }
+  if (x.prep) o += '<section class="card"><p class="muted">' + (x.prep === 1 ? "自分の答えを読んで、直すところがあれば「答え直す」から直します。まだの人は、ここで答えます。" : "第1部に答えます。まだ届いていないときは、責任者に聞いてください。") + '</p><button type="button" class="btn btn-primary" data-act="hsPrep" data-m="' + hsMonth(d.month, x.prep) + '">' + hsMonth(d.month, x.prep) + "月の準備をひらく</button></section>";
+  (x.l || []).forEach(function (c, p) {
+    o += '<section class="card"><h2>' + esc(c[0]) + "</h2>" + c[1].map(function (t, q) {
+      var k = "s" + i + "-" + p + "-" + q, v = !!h.ck[k];
+      return '<button type="button" class="hs-ck" data-act="hsTick" data-k="' + k + '" aria-pressed="' + v + '"><i aria-hidden="true">' + (v ? "✓" : "") + "</i><span>" + esc(t) + "</span></button>";
+    }).join("") + "</section>";
+  });
+  o += '<div style="display:flex;gap:10px">' + (i ? '<button type="button" class="btn btn-outline" data-act="hsGo" data-i="' + (i - 1) + '">もどる</button>' : "") +
+    '<button type="button" class="btn btn-primary" style="flex:1;min-height:56px;font-size:16px" data-act="hsNext">' + (last ? (h.done[i] ? "おつかれさまでした" : "反省会を終わる") : "できた。次へ") + "</button></div>";
+  return o + '<p class="small" style="text-align:center;margin:0">チェックは、このスマホの中だけに残ります。</p></div>';
+}
+document.addEventListener("input", function (e) {
+  if (e.target.id !== "hsMsg" || !S.staff.data) return;
+  var h = hsLoad(S.staff.data); h.msg = e.target.value; hsSave(S.staff.data, h);
+  var c = document.getElementById("hsCount"); if (c) c.textContent = prepCountText(h.msg, 100);
+});
 
 // 活動レジュメ（staff_list が返す act＝活動マスタ、items＝持ち物マスタ を表示する）
 function resumeBody(d) {
@@ -2090,8 +2186,8 @@ function adminPrep() {
 }
 
 // タブの赤い丸：先生に見てほしい・やってほしいものがあるタブに付ける
-var STAFF_TITLES = { check: "当日チェック", resume: "活動レジュメ", prep: "準備", photo: "撮影ルール" };
-var PHOTO_RULES_VER = "2026-12-01"; // 撮影ルールの中身を変えたら、この日付を変える（もう一度赤い丸が付く）
+var STAFF_TITLES = { prep: "準備", check: "当日チェック", resume: "活動レジュメ", hansei: "反省会" };
+var PHOTO_RULES_VER = "2026-12-17"; // 撮影ルールの中身を変えたら、この日付を変える（もう一度赤い丸が付く）
 function resumeSig(d) {
   if (!d || (!d.act && !(d.items || []).length && !(d.resume || []).length)) return "";
   var t = JSON.stringify([d.act, d.items, d.resume]), h = 0;
@@ -2108,12 +2204,12 @@ function staffDots(d) {
   return {
     resume: !!resumeSig(d) && load("kusuka_seen_resume_" + d.month) !== resumeSig(d),
     prep: prepNeedsMe(),
-    photo: load("kusuka_seen_photo") !== PHOTO_RULES_VER
+    check: load("kusuka_seen_photo") !== PHOTO_RULES_VER
   };
 }
 function staffNav(d, tab) {
   var dots = staffDots(d);
-  return '<nav class="stabs" aria-label="引率スタッフのページ">' + ["check", "resume", "prep", "photo"].map(function (t) {
+  return '<nav class="stabs" aria-label="引率スタッフのページ">' + ["prep", "check", "resume", "hansei"].map(function (t) {
     return '<button type="button" data-act="staffTab" data-t="' + t + '" aria-pressed="' + (tab === t) + '">' + STAFF_TITLES[t] +
       (dots[t] ? '<span class="tdot" aria-hidden="true"></span><span class="sr">（見てください）</span>' : "") + "</button>";
   }).join("") + "</nav>";
@@ -2131,12 +2227,11 @@ function renderStaff() {
   }).join("");
   var monthSel = '<div><label class="f" for="stMonth">対象の月</label><select id="stMonth" data-change="staffMonth">' + monthOpts + "</select></div>";
   var titles = STAFF_TITLES;
-  if (tab === "photo") store("kusuka_seen_photo", PHOTO_RULES_VER);
   if (tab === "resume" && resumeSig(d)) store("kusuka_seen_resume_" + d.month, resumeSig(d));
-  var body = tab === "photo" ? photoRulesBody() :
-    tab === "prep" ? prepBody() :
+  var body = tab === "prep" ? prepBody() :
+    tab === "hansei" ? monthSel + hanseiBody(d) :
     tab === "resume" ? monthSel + resumeBody(d) :
-    monthSel + checkBody(d) +
+    monthSel + photoRulesBox() + checkBody(d) +
     '<div class="small" style="text-align:center">' + (S.staff.syncState === "saving" ? '<span class="spin"></span> 保存中…' : "ほかのスタッフのチェックも30秒ごとに反映・最終 " + esc(S.staff.syncedAt)) +
     '</div><button type="button" class="link" style="align-self:center" data-act="staffReload">今すぐ更新</button>';
   $app.innerHTML = '<div class="wrap"><header class="dark-hdr"><div style="display:flex;flex-direction:column;gap:6px">' +
