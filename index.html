@@ -141,6 +141,14 @@ img{display:block}
 .pr-c.me{border:2px solid var(--green);border-left:8px solid var(--mk);padding:14px;font-size:17px;font-weight:700}
 .pr-c small{font-size:13px;font-weight:700;color:var(--sub)}
 .pr-c.me small{color:var(--green)}
+.gd-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:g}
+.gd-steps li{counter-increment:g;display:grid;grid-template-columns:34px 1fr;gap:0 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;line-height:1.6}
+.gd-steps li::before{content:counter(g);grid-row:1 / 3;width:34px;height:34px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.gd-steps b{font-size:16px}
+.gd-steps span{font-size:14.5px;color:var(--sub)}
+.pay-t{font-family:var(--round);font-size:32px;line-height:1.2;color:var(--green)}
+.pay{display:flex;flex-direction:column;border-top:1px solid var(--line2)}
+.pay div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line2);font-size:15px}
 .prep-read{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;font-size:17px;line-height:1.8;font-weight:700;white-space:pre-line}
 .prep-opt{min-height:64px;border-radius:14px;border:2px solid var(--green);background:var(--surface);font-size:18px;font-weight:700;text-align:left;padding:0 20px}
 .prep-opt[aria-pressed="true"]{background:var(--green);color:#fff}
@@ -1283,7 +1291,16 @@ var ACTIONS = {
     try { await navigator.clipboard.writeText(hsMsgText(h)); toast("コピーしました。LINEに貼って送ってください", true); } catch (e) { toast("コピーできませんでした。文字を長押しして選んでください"); }
   },
   hsPrep: function (el) { S.prep.month = Number(el.dataset.m); S.prep.data = null; S.prep.part = null; S.staff.tab = "prep"; renderStaff(); window.scrollTo(0, 0); loadPrep(); },
-  prepWho: function (el) { store("kusuka_staff_name", el.dataset.n); S.prep.data = null; renderStaff(); loadPrep(); },
+  prepWho: function (el) {
+    store("kusuka_staff_name", el.dataset.n);
+    if (!load("kusuka_guide")) { S.staff.guide = 0; renderStaff(); window.scrollTo(0, 0); return; }
+    S.prep.data = null; renderStaff(); loadPrep();
+  },
+  guideOpen: function () { S.staff.guide = 0; renderStaff(); window.scrollTo(0, 0); },
+  guideNext: function () { S.staff.guide++; renderStaff(); window.scrollTo(0, 0); },
+  guideBack: function () { S.staff.guide--; renderStaff(); window.scrollTo(0, 0); },
+  guideLater: function () { store("kusuka_guide", 1); S.staff.guide = null; S.prep.data = null; renderStaff(); window.scrollTo(0, 0); loadPrep(); },
+  guideEnd: function () { store("kusuka_guide", 1); S.staff.guide = null; S.staff.tab = "resume"; S.prep.data = null; renderStaff(); window.scrollTo(0, 0); loadPrep(); },
   prepWhoReset: function () { store("kusuka_staff_name"); S.prep.part = null; renderStaff(); },
   prepPart: function (el) {
     var P = S.prep, part = Number(el.dataset.p);
@@ -1931,13 +1948,8 @@ document.addEventListener("input", function (e) {
   var c = document.getElementById("hsCount"); if (c) c.textContent = prepCountText(h.msg, 100);
 });
 
-// 活動レジュメ（staff_list が返す act＝活動マスタ、items＝持ち物マスタ を表示する）
-function resumeBody(d) {
-  var a = d.act, items = d.items || [], memo = d.resume || [];
-  if (!a && !items.length && !memo.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ入っていません。</p></section>';
-  a = a || {};
-  // 引率レジュメの行：時間の欄が「8:00」のような時刻か空ならタイムテーブル、それ以外の言葉なら見出しつきのカード
-  var isTime = function (t) { return !t || /^\d{1,2}[:：]\d{2}/.test(t); };
+// 引率レジュメの行を { time, what, where, note } の形にそろえる
+function resumeRows(memo) {
   // 古いGAS（見出しごとに {label,text} で返す版）のままでも読めるように、行の形に組み直す
   if (memo.length && memo[0].label !== undefined) {
     var rebuilt = [], cur = null;
@@ -1956,6 +1968,36 @@ function resumeBody(d) {
     });
     memo = rebuilt;
   }
+  return memo;
+}
+// 今回の報酬（本人の分だけ。GASの staff_pay が返す。まだ入っていないGASのときは何も出さない）
+async function loadPay() {
+  var d = S.staff.data, who = prepName(); if (!d || !who) return;
+  var k = d.classId + "|" + d.month + "|" + who;
+  if (S.staff.payKey === k) return;
+  S.staff.payKey = k; S.staff.pay = null;
+  try { var r = await api("staff_pay", { teacher: who, month: d.month }); if (S.staff.payKey !== k) return; S.staff.pay = r; if (S.staff.tab === "resume" && typeof S.staff.guide !== "number") renderStaff(); }
+  catch (e) { if (e.code === "network" && S.staff.payKey === k) S.staff.payKey = ""; }
+}
+function payCard() {
+  var r = S.staff.pay; if (!r || S.staff.payKey !== S.staff.data.classId + "|" + S.staff.data.month + "|" + prepName()) return "";
+  var h = '<section class="card rs-stack"><h2 class="rs-h">今回の報酬<span class="small" style="font-weight:400;margin-left:8px">' + esc(prepName()) + "だけに出ています</span></h2>", p = r.pay;
+  if (r.pending) return h + '<p class="rs-p">金額は、責任者が確認しています。</p></section>';
+  if (!p) return "";
+  var y = function (n) { return Number(n).toLocaleString("ja-JP") + "円"; };
+  var row = function (a, n, plus) { return n ? "<div><span>" + a + "</span><b>" + (plus ? "＋" : "") + y(n) + "</b></div>" : ""; };
+  return h + '<b class="pay-t">' + y(p.total) + '</b><div class="pay">' + row("引率料", p.guide) + row("反省会", p.meeting, 1) + row("集合場所までの交通費補助", p.support, 1) + row("活動場所までの交通費", p.move, 1) + row("端数の切り上げ", p.round, 1) +
+    '</div><p class="small" style="margin:0">電車・バスは、当日はICカードで払ってください。請求するときは、この合計額で大丈夫です。' + (p.meeting ? "反省会に出られないときは、責任者に伝えてください。" : "") + '</p></section>';
+}
+
+// 活動レジュメ（staff_list が返す act＝活動マスタ、items＝持ち物マスタ を表示する）
+function resumeBody(d) {
+  var a = d.act, items = d.items || [], memo = d.resume || [];
+  if (!a && !items.length && !memo.length) return '<section class="card"><h2 style="margin:0;font-size:15px">' + d.month + '月の活動レジュメ</h2><p class="muted">この月の内容は、まだ入っていません。</p></section>';
+  a = a || {};
+  // 引率レジュメの行：時間の欄が「8:00」のような時刻か空ならタイムテーブル、それ以外の言葉なら見出しつきのカード
+  var isTime = function (t) { return !t || /^\d{1,2}[:：]\d{2}/.test(t); };
+  memo = resumeRows(memo);
   var tl = [], groups = {}, order = [], before = {};
   memo.forEach(function (m) {
     var text = [m.what, m.where, m.note].filter(String).join("　");
@@ -2068,8 +2110,9 @@ function prepReadOnly(part) { var qs = prepQs(part); return qs.length > 0 && qs.
 function prepDone(part) { var d = S.prep.data; return prepReadOnly(part) || !!d.done[part] && (!prepSplit(part) || prepAnswered(part, prepCls(), d.mine[part] || {})); }
 // 大曽根は、ひとえ先生が全員を見る（2026-12-17）。ほかのスタッフには、大曽根の質問の赤い丸を出さない
 function prepMust(part) {
-  if (!prepSplit(part) || prepCls() !== "ozone") return true;
   var me = S.prep.data.teachers.filter(function (t) { return t.name === prepName(); })[0];
+  if (me && !me.group) return false;   // 担当がまだ決まっていない人は、読むだけ
+  if (!prepSplit(part) || prepCls() !== "ozone") return true;
   return !me || me.group === "シード";
 }
 // 1つ前の答えが「出さない条件」と同じなら、その質問は飛ばす
@@ -2216,7 +2259,7 @@ function prepBody() {
     [1, 2].forEach(function (part) {
       var qs = prepQs(part), mine = prepMine(part), done = prepDone(part), must = prepMust(part);
       h += '<section class="card"><div class="card-head"><h2>第' + part + "部</h2>" +
-        (prepReadOnly(part) ? '<span class="pill gray">読むだけ</span>' : !qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : !must ? '<span class="pill gray">ひとえ先生が答えます</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
+        (prepReadOnly(part) ? '<span class="pill gray">読むだけ</span>' : !qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : !must ? '<span class="pill gray">' + (me.group ? "ひとえ先生が答えます" : "担当が決まってから") + "</span>" : '<span class="pill warn">まだ答えていません</span>') + "</div>";
       if (!qs.length) h += '<p class="muted">' + (part === 2 ? "第1部のまとめができたら、ここに質問が届きます。" : "質問が届くまでお待ちください。") + "</p>";
       else if (prepReadOnly(part)) {
         h += qs.map(function (q) { return '<h3 style="margin:8px 0 0;font-size:16px">' + esc(q.q) + "</h3>" + prepReadHtml(prepInfo(q, grp).body, grp); }).join("") + '<p class="small" style="margin:0">答える質問はありません。</p>';
@@ -2235,12 +2278,14 @@ function prepBody() {
         });
         h += '<button type="button" class="btn btn-outline" data-act="prepPart" data-p="' + part + '">答え直す</button>';
       } else {
-        if (!must) { h += '<p class="muted">大曽根は、ひとえ先生が全員を見ます。答えなくて大丈夫です。</p></section>'; return; }
+        if (!must) { h += '<p class="muted">' + (me.group ? "大曽根は、ひとえ先生が全員を見ます。答えなくて大丈夫です。" : "担当のグループが決まったら、ここから答えられます。今は、ねらいと活動を読んでおいてください。") + "</p>" +
+          (me.group ? "" : qs.filter(function (q) { return q.kind === "read"; }).map(function (q) { return '<h3 style="margin:8px 0 0;font-size:16px">' + esc(q.q) + "</h3>" + prepReadHtml(prepInfo(q, grp).body, grp); }).join("")) + "</section>"; return; }
         h += '<p class="muted">' + qs.length + '問・1〜2分で終わります。</p><button type="button" class="btn btn-primary" data-act="prepPart" data-p="' + part + '">答える</button>';
       }
       h += "</section>";
     });
-    return h + '<button type="button" class="link" style="align-self:center" data-act="prepWhoReset">' + esc(me.name) + "ではない場合はこちら</button></div>";
+    return h + '<button type="button" class="link" style="align-self:center" data-act="prepWhoReset">' + esc(me.name) + "ではない場合はこちら</button>" +
+      '<button type="button" class="link" style="align-self:center" data-act="guideOpen">はじめてガイドを読む</button></div>';
   }
 
   // 1問ずつ
@@ -2341,6 +2386,47 @@ function adminPrep() {
   return h;
 }
 
+// =============================================================
+// はじめてガイド：新しいスタッフが、はじめて名前を選んだときに1画面ずつ出る（「準備」の下からいつでも読み直せる）
+// =============================================================
+function guideSteps() {
+  var d = S.staff.data, me = ((S.prep.data && S.prep.data.teachers) || []).filter(function (t) { return t.name === prepName(); })[0] || { name: prepName() || "", group: "" };
+  var tl = function (a) { return '<div class="pr-tl">' + a.map(function (x) { return "<div><b>" + x[0] + "</b><span>" + x[1] + "</span></div>"; }).join("") + "</div>"; };
+  var p = function (t) { return '<p class="prep-read" style="font-weight:500">' + t + "</p>"; };
+  var steps = function (a) { return '<ol class="gd-steps">' + a.map(function (x) { return "<li><b>" + x[0] + "</b><span>" + x[1] + "</span></li>"; }).join("") + "</ol>"; };
+  var meet = resumeRows(d.resume || []).filter(function (x) { return String(x.what || "").indexOf("スタッフ集合") === 0; })[0];
+  return [
+    { t: esc(me.name) + "、ようこそクスカへ", s: "最初に知っておいてほしいことを、順番に見ていきます。3分ほどで読めます。",
+      b: p("クスカは、子どもの自然体験教室です。月に1回、駅に集まって、電車やバスで公園や森へ出かけます。") + tl([["金山", "日曜日に活動"], ["大曽根", "土曜日に活動"]]) },
+    { t: "子どもは4つのクラス", s: "来年度の学年で分けています。",
+      b: prepReadHtml("シード：幼児\nホップ：1・2年生\nウィング：3・4年生\nソアー：5・6年生", me.group).replace('<p class="pr-h">クラスごとの活動</p>', "") +
+        p(me.group ? "あなたの担当は<b>" + esc(me.group) + "</b>です。" : "あなたの担当は、決まったら責任者がお知らせします。") + p("<b>金山</b>は、クラスごとにスタッフがつきます。<br><b>大曽根</b>は、クラスに分かれず、みんなで動きます。") },
+    { t: "困ったら、責任者へ", s: "責任者は、たいき先生です。",
+      b: tl([["責任者", "全体を見ます。タイムテーブルを作り、保護者とやりとりします"], ["スタッフ", "担当する子どもたちを見ます"]]) + p("けがや体調のこと、迷ったことは、小さなことでもすぐ責任者に伝えてください。") },
+    { t: "1つの活動を、2か月かけて作ります", s: "4つの段階で、少しずつ形にします。",
+      b: steps([["2か月前の反省会：第1部に答える", "「自分のグループなら、どう楽しむ？」を書きます"], ["1か月前の反省会まで：第2部に答える", "「何を、どの順番でやる？」を書きます"], ["1か月前の反省会：みんなで見直す", "仕事の重なりや、足りない道具を決めます"], ["活動の日：活動レジュメを見て動く", "時間と、自分の役割を確かめます"]]) +
+        p("質問は「準備」に届きます。1問ずつ答えるだけで、途中でやめても続きからできます。") },
+    { t: "活動の日にすること", s: "朝から解散まで。",
+      b: steps([["活動レジュメを見る", "集合時間と場所、今日の流れ、自分の役割"], ["当日チェックをつける", "来た子を、名前を押して記録します"], ["担当の子を見る", "写真も、自分のチームは自分で撮ります"], ["解散のあと、反省会", "写真を選び、保護者へのメッセージを書きます"]]) },
+    { t: "持ち物と交通費", s: "活動の前の日に、確かめてください。",
+      b: tl([["交通系IC", "<b style=\"color:inherit\">チャージして持ってくる</b>（manacaなど）"], ["交通費", "当日はICカードで払います。交通費は報酬に含まれています"], ["持ち物", "お弁当や雨具など、その回に必要なもの"]]) + p("<b>いくらチャージすればよいか</b>と、持ち物、<b>今回の報酬</b>は「活動レジュメ」で見られます。") },
+    { t: "みんなの約束", s: "どの活動でも同じです。",
+      b: tl([["火", "火のそばから、大人が離れない"], ["食器", "自分の食器は、子どもが自分で片づける"], ["道具", "使ったものは、使ったグループが片づける"], ["写真", "個人のSNSに、子どもの写真を載せない"]]) + p("写真のくわしい決まりは、「当日チェック」の中の「撮影のルール」にあります。") },
+    { t: "アプリで見るところは4つ", s: "上のボタンで切りかえます。",
+      b: tl([["準備", "次の活動の質問に答える"], ["当日チェック", "来た子の記録と、撮影のルール"], ["活動レジュメ", "時間・場所・役割・持ち物"], ["反省会", "解散したあとにすることを、順番に"]]) + p("<b>赤い丸</b>がついているところは、まだ見ていないか、答えていないところです。<br>教室は、右上の「" + (d.classId === "ozone" ? "金山" : "大曽根") + "へ」で切りかえます。") },
+    { t: "まず、次の活動を見てみましょう", s: esc(CLASSES[d.classId].short + "クラス　" + d.dateLabel),
+      b: (meet ? tl([["集合", esc(meet.time) + "（スタッフ）"], ["場所", esc(meet.where || "活動レジュメを見てください")]]) : p("集合の時間と場所は、決まったら「活動レジュメ」に入ります。")) + p("このガイドは、「準備」の一番下からいつでも読み直せます。") }
+  ];
+}
+function guideBody() {
+  var g = guideSteps(), i = Math.min(S.staff.guide, g.length - 1), x = g[i], last = i === g.length - 1;
+  return '<div class="prep"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small" style="font-size:13px">はじめてガイド</span><b style="font-size:14px">' + (i + 1) + " / " + g.length + '</b></div><div class="prep-bar"><div style="width:' + Math.round((i + 1) / g.length * 100) + '%"></div></div>' +
+    '<div class="title"><h1>' + x.t + '</h1><span class="s">' + x.s + "</span></div>" + x.b +
+    '<button type="button" class="btn btn-primary" style="min-height:60px;font-size:17px" data-act="' + (last ? "guideEnd" : "guideNext") + '">' + (last ? "活動レジュメを見る" : "わかりました") + "</button>" +
+    '<div style="display:flex;justify-content:space-between">' + (i ? '<button type="button" class="link" data-act="guideBack">もどる</button>' : "<span></span>") +
+    (last ? "" : '<button type="button" class="link" data-act="guideLater">あとで読む</button>') + "</div></div>";
+}
+
 // タブの赤い丸：先生に見てほしい・やってほしいものがあるタブに付ける
 var STAFF_TITLES = { prep: "準備", check: "当日チェック", resume: "活動レジュメ", hansei: "反省会" };
 var PHOTO_RULES_VER = "2026-12-17"; // 撮影ルールの中身を変えたら、この日付を変える（もう一度赤い丸が付く）
@@ -2383,20 +2469,22 @@ function renderStaff() {
   }).join("");
   var monthSel = '<div><label class="f" for="stMonth">対象の月</label><select id="stMonth" data-change="staffMonth">' + monthOpts + "</select></div>";
   var titles = STAFF_TITLES;
+  if (tab === "resume") loadPay();
   if (tab === "resume" && resumeSig(d)) store("kusuka_seen_resume_" + d.month, resumeSig(d));
-  var body = tab === "prep" ? prepBody() :
+  var guide = typeof S.staff.guide === "number";
+  var body = guide ? guideBody() : tab === "prep" ? prepBody() :
     tab === "hansei" ? hsBanner(d) + monthSel + hanseiBody(d) :
-    tab === "resume" ? monthSel + resumeBody(d) :
+    tab === "resume" ? monthSel + payCard() + resumeBody(d) :
     monthSel + photoRulesBox() + checkBody(d) +
     '<div class="small" style="text-align:center">' + (S.staff.syncState === "saving" ? '<span class="spin"></span> 保存中…' : "ほかのスタッフのチェックも30秒ごとに反映・最終 " + esc(S.staff.syncedAt)) +
     '</div><button type="button" class="link" style="align-self:center" data-act="staffReload">今すぐ更新</button>';
   $app.innerHTML = '<div class="wrap"><header class="dark-hdr"><div style="display:flex;flex-direction:column;gap:6px">' +
     '<img src="kusuka-mark-white.png" alt="クスカ" style="height:16px;width:auto;align-self:flex-start">' +
-    '<b style="font-family:var(--round);font-size:18px">' + titles[tab] + '</b><span style="font-size:12px;color:var(--on-dark)">' + esc(CLASSES[d.classId].label) + "・" + esc(d.dateLabel) + "</span></div>" +
+    '<b style="font-family:var(--round);font-size:18px">' + (guide ? "はじめてガイド" : titles[tab]) + '</b><span style="font-size:12px;color:var(--on-dark)">' + esc(CLASSES[d.classId].label) + "・" + esc(d.dateLabel) + "</span></div>" +
     '<div style="display:flex;align-items:center;gap:12px">' + (load("kusuka_staff_pw") ? Object.keys(CLASSES).filter(function (c) { return c !== d.classId; }).map(function (c) {
       return '<button class="link-sub" type="button" style="color:#fff;font-weight:700;white-space:nowrap" data-act="staffEnter" data-c="' + c + '">' + esc(CLASSES[c].short) + "へ</button>";
     }).join("") : "") + '<button class="link-sub" type="button" style="white-space:nowrap" data-act="logout">ログアウト</button></div></header>' +
-    staffNav(d, tab) +
+    (guide ? "" : staffNav(d, tab)) +
     '<main class="main">' + body + "</main></div>";
 }
 
@@ -2433,7 +2521,7 @@ async function autoJoin(cls) {
 
 // スマホに前の画面が残っていたら、新しい画面に自動で入れかえる（画面を直して公開するときは、BUILD を変える）
 // スタッフの画面だけ。保護者の画面は、支払いの途中で読み直しにならないように、さわらない
-var BUILD = "20261217-6", buildAt = 0, firstSearch = location.search;
+var BUILD = "20261217-7", buildAt = 0, firstSearch = location.search;
 async function checkBuild() {
   if (Date.now() - buildAt < 60000 || !/^http/.test(location.protocol)) return;
   if (S.session ? S.session.role !== "staff" : load("kusuka_last_role") !== "staff") return;
