@@ -475,14 +475,37 @@ function setSession(s) {
 
 function logout(message) {
   if (S.session && S.session.preview) { previewBack(message); return; }
+  var wasStaff = S.session && S.session.role === "staff";
   var name = S.session && S.session.name;
   if (name) store("kusuka_boot_" + name, undefined);
   setSession(null);
   S.data = null; S.admin.data = null; S.staff.data = null;
   stopStaffPolling();
   S.login = { step: "class", classId: (S.login && S.login.classId) || "kanayama", names: [], classToken: "", error: message || "" };
-  location.hash = "";
+  if (wasStaff) store("kusuka_last_role", "staff");
+  location.hash = wasStaff ? "#/staff-login" : "";
   render();
+}
+// スタッフの合言葉は端末が覚えておき、ログアウトのあとやクラスの切り替えで入れ直さなくてよいようにする
+async function staffEnter(cls) {
+  var pw = load("kusuka_staff_pw");
+  if (!pw || S.staff.entering) return;
+  S.staff.entering = true;
+  try {
+    var r = await api("login_staff", { classId: cls, password: pw });
+    var tab = S.staff.tab;
+    stopStaffPolling();
+    setSession({ token: r.token, role: "staff", classId: r.classId || cls });
+    S.staff = { data: null, group: "", classId: cls, month: null, timer: null, syncedAt: "", tab: tab };
+    S.prep = { data: null, month: null, part: null, step: 0, ans: {}, busy: false };
+    S.login.error = "";
+    if (currentView() !== "staff") location.hash = "#/staff";
+    loadStaff(); window.scrollTo(0, 0);
+  } catch (err) {
+    S.staff.entering = false;
+    if (err.code === "password") { store("kusuka_staff_pw"); S.login.error = "合言葉が変わっています。新しい合言葉を入れてください。"; if (S.session) logout(S.login.error); else render(); }
+    else toast(err.message);
+  }
 }
 
 // 管理者：保護者ページを確認用に開く（見るだけ。この端末にログインは保存しない）
@@ -600,6 +623,17 @@ function renderAdminLogin() {
 }
 
 function renderStaffLogin() {
+  if (load("kusuka_staff_pw")) {
+    $app.innerHTML = '<div class="wrap"><main class="main login">' +
+      '<div class="login-logo"><img src="kusuka-logo.png" alt="クスカ KIDS SMALL CAMP"><b>引率スタッフ</b></div>' +
+      '<section class="card" style="gap:14px"><h2>クラスを選んでください</h2>' + Object.keys(CLASSES).map(function (id) {
+        return '<button type="button" class="btn btn-outline" style="flex-direction:column;gap:0;min-height:64px" data-act="staffEnter" data-c="' + id + '">' + esc(CLASSES[id].short) +
+          'クラス<span class="small" style="font-weight:400">' + CLASSES[id].day + "</span></button>";
+      }).join("") + (S.login.error ? '<div class="err" role="alert">' + esc(S.login.error) + "</div>" : "") + "</section>" +
+      '<button type="button" class="link" style="align-self:center;font-size:13px;font-weight:400;color:var(--sub)" data-act="staffForget">このスマホから合言葉を消す</button>' +
+      '<div class="foot-links"><div><a href="#/">保護者ログインに戻る</a></div></div></main></div>';
+    return;
+  }
   var opts = Object.keys(CLASSES).map(function (id, i) {
     return '<label class="cls-opt"><span><input type="radio" name="cls" value="' + id + '"' + (i === 0 ? " checked" : "") + ">" +
       esc(CLASSES[id].short) + "クラス</span><small>" + CLASSES[id].day + "</small></label>";
@@ -1063,6 +1097,8 @@ function showLineModal() {
 // =============================================================
 var ACTIONS = {
   logout: function () { logout(); },
+  staffEnter: function (el) { staffEnter(el.dataset.c); },
+  staffForget: function () { store("kusuka_staff_pw"); store("kusuka_last_role"); S.login.error = ""; render(); },
   loginBack: function () { S.login.step = "class"; S.login.error = ""; S.login.manual = true; render(); },
   joinClass: function (el) { autoJoin(el.dataset.c); },
   pickMonth: function (el) { S.month = Number(el.dataset.m); S.justPaid = false; render(); },
@@ -1392,6 +1428,7 @@ var SUBMITS = {
       var r = await api("login_staff", { classId: cls, password: f.pw.value });
       setSession({ token: r.token, role: "staff", classId: r.classId });
       S.login.error = "";
+      store("kusuka_staff_pw", f.pw.value);
       location.hash = "#/staff";
       loadStaff();
     } catch (err) { S.login.error = err.message; render(); }
@@ -2237,7 +2274,9 @@ function renderStaff() {
   $app.innerHTML = '<div class="wrap"><header class="dark-hdr"><div style="display:flex;flex-direction:column;gap:6px">' +
     '<img src="kusuka-mark-white.png" alt="クスカ" style="height:16px;width:auto;align-self:flex-start">' +
     '<b style="font-family:var(--round);font-size:18px">' + titles[tab] + '</b><span style="font-size:12px;color:var(--on-dark)">' + esc(CLASSES[d.classId].label) + "・" + esc(d.dateLabel) + "</span></div>" +
-    '<button class="link-sub" type="button" data-act="logout">ログアウト</button></header>' +
+    '<div style="display:flex;align-items:center;gap:12px">' + (load("kusuka_staff_pw") ? Object.keys(CLASSES).filter(function (c) { return c !== d.classId; }).map(function (c) {
+      return '<button class="link-sub" type="button" style="color:#fff;font-weight:700;white-space:nowrap" data-act="staffEnter" data-c="' + c + '">' + esc(CLASSES[c].short) + "へ</button>";
+    }).join("") : "") + '<button class="link-sub" type="button" style="white-space:nowrap" data-act="logout">ログアウト</button></div></header>' +
     staffNav(d, tab) +
     '<main class="main">' + body + "</main></div>";
 }
@@ -2285,7 +2324,7 @@ async function boot() {
     history.replaceState({}, "", clean);
   }
 
-  if (!S.session) { render(); return; }
+  if (!S.session) { if (!currentView() && load("kusuka_last_role") === "staff" && !load("kusuka_join")) location.hash = "#/staff-login"; render(); return; }
   var role = S.session.role;
   if (role === "admin") { if (currentView() !== "admin") location.hash = "#/admin"; loadAdmin(); return; }
   if (role === "staff") { if (currentView() !== "staff") location.hash = "#/staff"; loadStaff(); return; }
