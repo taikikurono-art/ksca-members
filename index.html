@@ -132,6 +132,15 @@ img{display:block}
 .prep h1{margin:0;font-family:var(--round);font-size:23px;line-height:1.4}
 .prep-bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
 .prep-bar div{height:100%;background:var(--green)}
+.pr-tl{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 16px}
+.pr-tl div{display:grid;grid-template-columns:4.6em 1fr;gap:10px;padding:12px 0;font-size:16px;line-height:1.6}
+.pr-tl div+div{border-top:1px solid var(--line2)}
+.pr-tl b{color:var(--green)}
+.pr-h{margin:6px 0 -4px;font-size:14px;color:var(--sub);font-weight:700}
+.pr-c{display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line);border-left:8px solid var(--mk);border-radius:12px;padding:10px 14px;font-size:15px;line-height:1.6}
+.pr-c.me{border:2px solid var(--green);border-left:8px solid var(--mk);padding:14px;font-size:17px;font-weight:700}
+.pr-c small{font-size:13px;font-weight:700;color:var(--sub)}
+.pr-c.me small{color:var(--green)}
 .prep-read{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;font-size:17px;line-height:1.8;font-weight:700;white-space:pre-line}
 .prep-opt{min-height:64px;border-radius:14px;border:2px solid var(--green);background:var(--surface);font-size:18px;font-weight:700;text-align:left;padding:0 20px}
 .prep-opt[aria-pressed="true"]{background:var(--green);color:#fff}
@@ -2087,6 +2096,22 @@ function prepInfo(q, group) {
   r.body = r.body.join("\n");
   return r;
 }
+// 読むだけの質問：「午前：〜」は表、「シード：〜」はクラスのカードにする。自分のクラスを先に大きく出す
+function prepReadHtml(body, grp) {
+  var C = { "シード": "seed", "ホップ": "hop", "ウィング": "wing", "ソアー": "soar" }, tl = [], cls = [], txt = [];
+  String(body || "").split("\n").forEach(function (l) {
+    var m = l.match(/^([^：（「]{1,5})：\s*(.+)$/);
+    if (m && C[m[1]]) cls.push(m); else if (m) tl.push(m); else if (l.trim()) txt.push(l);
+  });
+  cls.sort(function (a, b) { return (b[1] === grp) - (a[1] === grp); });
+  var card = function (m) {
+    var me = m[1] === grp;
+    return '<div class="pr-c cl-' + C[m[1]] + (me ? " me" : "") + '"><small>' + esc(m[1]) + (me ? "（あなたのクラス）" : "") + "</small><span>" + esc(m[2]) + "</span></div>";
+  };
+  return (txt.length ? '<p class="prep-read">' + esc(txt.join("\n")) + "</p>" : "") +
+    (tl.length ? '<div class="pr-tl">' + tl.map(function (m) { return "<div><b>" + esc(m[1]) + "</b><span>" + esc(m[2]) + "</span></div>"; }).join("") + "</div>" : "") +
+    (cls.length ? '<p class="pr-h">クラスごとの活動</p>' + cls.map(card).join("") : "");
+}
 var PREP_NUM = "①②③④⑤⑥⑦⑧⑨⑩", PREP_STEP_MAX = 10;
 function prepSteps(q) {
   var P = S.prep;
@@ -2215,7 +2240,8 @@ function prepBody() {
   var shown = qs.filter(function (x, i) { return !prepSkipped(qs, i); });
   var pos = shown.indexOf(q) + 1, last = pos === shown.length;
   var a = P.ans[q.no] === undefined ? "" : String(P.ans[q.no]);
-  var w = '<div class="prep"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small" style="font-size:13px">' + esc(title) + "｜第" + P.part + '部</span><b style="font-size:14px">' + pos + " / " + shown.length + "</b></div>" +
+  var band = split ? '<div class="hs-banner ' + prepCls() + '"><b>' + esc(CLASSES[prepCls()].short) + "クラス</b><span>" + esc(d.month + "月（" + lab + "）の準備") + "</span></div>" : "";
+  var w = '<div class="prep">' + band + '<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small" style="font-size:13px">' + (split ? "" : esc(title) + "｜") + "第" + P.part + '部</span><b style="font-size:14px">' + pos + " / " + shown.length + "</b></div>" +
     '<div class="prep-bar"><div style="width:' + Math.round((pos - 1) / shown.length * 100) + '%"></div></div>';
   var info = prepInfo(q, grp);
   if (info.time.length || info.goal.length || info.rule.length) {
@@ -2229,7 +2255,7 @@ function prepBody() {
       return '<span class="small">' + esc(x.q) + "</span><p>" + esc(m1[x.no]) + "</p>"; }).join("") + "</details>";
   }
   if (q.kind === "read") {
-    w += "<h1>" + esc(q.q) + '</h1><p class="prep-read">' + esc(info.body) + "</p>" +
+    w += "<h1>" + esc(q.q) + "</h1>" + prepReadHtml(info.body, grp) +
       '<button type="button" class="btn btn-primary" style="min-height:60px;font-size:17px" data-act="prepNext"' + (P.busy ? " disabled" : "") + ">" + (P.busy ? "送っています…" : "読みました") + "</button>";
   } else if (q.kind === "choice") {
     w += "<h1>" + esc(q.q) + '</h1><p class="muted">えらぶと次に進みます。</p>' + q.options.map(function (o) {
@@ -2397,6 +2423,24 @@ async function autoJoin(cls) {
   if (!S.session) render();
 }
 
+// スマホに前の画面が残っていたら、新しい画面に自動で入れかえる（画面を直して公開するときは、BUILD を変える）
+// スタッフの画面だけ。保護者の画面は、支払いの途中で読み直しにならないように、さわらない
+var BUILD = "20261217-5", buildAt = 0, firstSearch = location.search;
+async function checkBuild() {
+  if (Date.now() - buildAt < 60000 || !/^http/.test(location.protocol)) return;
+  if (S.session ? S.session.role !== "staff" : load("kusuka_last_role") !== "staff") return;
+  if (firstSearch && !/^\?b=[\w-]+$/.test(firstSearch)) return;
+  buildAt = Date.now();
+  try {
+    var t = await (await fetch(location.pathname + "?t=" + Date.now(), { cache: "no-store" })).text(), m = t.match(/var BUILD = "([\w-]+)"/);
+    if (!m || m[1] === BUILD || sessionStorage.getItem("kusuka_build") === m[1]) return;
+    var el = document.activeElement;
+    if (S.prep.part || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) { buildAt = 0; return; }   // 書いている途中は、入れかえない
+    sessionStorage.setItem("kusuka_build", m[1]);
+    location.replace(location.pathname + "?b=" + m[1] + location.hash);
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", function () { if (!document.hidden) checkBuild(); });
 async function boot() {
   readJoinLink();
   var saved = load("kusuka_session_v1");
@@ -2441,6 +2485,7 @@ async function boot() {
 }
 
 boot();
+checkBuild();
 </script>
 </body>
 </html>
