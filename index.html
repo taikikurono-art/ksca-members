@@ -1278,7 +1278,7 @@ var ACTIONS = {
   prepWhoReset: function () { store("kusuka_staff_name"); S.prep.part = null; renderStaff(); },
   prepPart: function (el) {
     var P = S.prep, part = Number(el.dataset.p);
-    P.part = part; P.step = 0; P.ans = Object.assign({}, P.data.mine[part] || {});
+    P.part = part; P.step = 0; P.ans = Object.assign({}, prepMine(part));
     var dr = load(prepDraftKey(part));
     if (dr && dr.ans) {
       P.ans = Object.assign(P.ans, dr.ans);
@@ -1989,7 +1989,75 @@ function resumeBody(d) {
 // 準備の質問（先生が次回の活動に向けて、1問ずつ答える）
 // =============================================================
 function prepName() { return load("kusuka_staff_name") || ""; }
-function prepList() { var P = S.prep; return (P.data && P.data.parts[P.part]) || []; }
+// 質問を教室ごとに分ける：本文の行のはじめに【金山】【大曽根】と書くと、その教室で入ったときだけ出る
+// 【大曽根だけ】の行がある質問は、ほかの教室には出ない。印がひとつもない部は、今までどおり両方の教室で同じ質問・同じ答え
+var PREP_CLS = { "金山": "kanayama", "大曽根": "ozone" }, PREP_OZ = "【大曽根】";
+function prepCls() { return (S.session && S.session.classId) || "kanayama"; }
+function prepRaw(part) { var d = S.prep.data; return (d && d.parts[part]) || []; }
+function prepSplit(part) { return prepRaw(part).some(function (q) { return /^【(金山|大曽根)(だけ)?】/m.test(q.body || ""); }); }
+function prepOnly(q) { var m = String(q.body || "").match(/^【(金山|大曽根)だけ】/m); return m ? PREP_CLS[m[1]] : ""; }
+function prepView(q, cls) {
+  var body = String(q.body || "").split("\n").filter(function (l) { return !/^【(金山|大曽根)だけ】/.test(l); }).map(function (l) {
+    var m = l.match(/^【(金山|大曽根)】(.*)$/);
+    return !m ? l : PREP_CLS[m[1]] === cls ? m[2] : null;
+  }).filter(function (l) { return l !== null; }).join("\n");
+  return Object.assign({}, q, { body: body });
+}
+function prepQs(part) {
+  var cls = prepCls();
+  return prepRaw(part).filter(function (q) { return !prepOnly(q) || prepOnly(q) === cls; }).map(function (q) { return prepView(q, cls); });
+}
+function prepList() { return prepQs(S.prep.part); }
+// 大曽根の答えは、金山の答えのあとに「【大曽根】」と書いて同じ欄に残す（GASとシートの形は変えない）
+function prepPiece(v, cls) {
+  v = String(v || ""); var i = v.indexOf(PREP_OZ);
+  return (cls === "ozone" ? (i < 0 ? "" : v.slice(i + PREP_OZ.length)) : (i < 0 ? v : v.slice(0, i))).trim();
+}
+function prepJoin(kan, oz) { return [kan, oz ? PREP_OZ + oz : ""].filter(String).join("\n"); }
+function prepChild(qs, q) { var i = qs.indexOf(q), n = qs[i + 1]; return q.kind === "choice" && n && n.skipIf ? n : null; }
+function prepAnswered(part, cls, mine) {
+  return prepRaw(part).some(function (q) { return q.kind === "text" && !q.skipIf && !(prepOnly(q) && prepOnly(q) !== cls) && prepPiece(mine[q.no], cls); });
+}
+// その教室の答えだけを取り出す
+function prepMine(part, cls, all) {
+  var mine = all || ((S.prep.data && S.prep.data.mine[part]) || {});
+  if (!prepSplit(part)) return mine;
+  cls = cls || prepCls();
+  var qs = prepRaw(part), out = {};
+  if (!prepAnswered(part, cls, mine)) return out;
+  qs.forEach(function (q) {
+    var c = prepChild(qs, q), v;
+    if (c) { v = prepPiece(mine[c.no], cls); out[q.no] = v && v !== c.skipIf ? (q.options.filter(function (o) { return o !== c.skipIf; })[0] || "") : c.skipIf; return; }
+    v = prepPiece(mine[q.no], cls);
+    if (v && !(q.skipIf && v === q.skipIf)) out[q.no] = v;
+  });
+  return out;
+}
+// 送る前に、もう1つの教室の答えと合わせる
+function prepMerge(part, ans, all) {
+  var cls = prepCls(), other = cls === "ozone" ? "kanayama" : "ozone", qs = prepRaw(part), has = prepAnswered(part, other, all), old = prepMine(part, other, all), out = [];
+  qs.forEach(function (q, i) {
+    if (q.kind === "read") return;
+    var me = String(ans[q.no] || "").replace(/【大曽根】/g, "大曽根：").trim(), ot = prepOnly(q) === cls ? "" : old[q.no] || "", c = prepChild(qs, q), v;
+    if (c) { var yes = [me, ot].filter(function (x) { return x && x !== c.skipIf; })[0]; out.push({ no: q.no, answer: yes || c.skipIf }); return; }
+    if (q.skipIf) {
+      var pv = qs[i - 1]; if (String(ans[pv.no] || "") === q.skipIf) me = "";
+      if (!me && !ot) return;
+      if (!me) me = q.skipIf;
+      if (!ot && has) ot = q.skipIf;
+    }
+    v = cls === "ozone" ? prepJoin(ot, me) : prepJoin(me, ot);
+    out.push({ no: q.no, answer: v || "なし" });   // ほかの教室だけの質問
+  });
+  return out;
+}
+function prepDone(part) { var d = S.prep.data; return !!d.done[part] && (!prepSplit(part) || prepAnswered(part, prepCls(), d.mine[part] || {})); }
+// 大曽根は、ひとえ先生が全員を見る（2026-12-17）。ほかのスタッフには、大曽根の質問の赤い丸を出さない
+function prepMust(part) {
+  if (!prepSplit(part) || prepCls() !== "ozone") return true;
+  var me = S.prep.data.teachers.filter(function (t) { return t.name === prepName(); })[0];
+  return !me || me.group === "シード";
+}
 // 1つ前の答えが「出さない条件」と同じなら、その質問は飛ばす
 function prepSkipped(qs, i) {
   var q = qs[i];
@@ -2042,7 +2110,7 @@ function prepKeepText() {
   if (el && q) S.prep.ans[q.no] = el.value;
 }
 // 途中保存：答えと今の質問の番号を、この端末に残しておく（先生・月・部ごと）
-function prepDraftKey(part) { return "kusuka_prep_draft_" + prepName() + "_" + S.prep.month + "_" + (part || S.prep.part); }
+function prepDraftKey(part) { return "kusuka_prep_draft_" + prepName() + "_" + S.prep.month + "_" + (part || S.prep.part) + (prepCls() === "ozone" && prepSplit(part || S.prep.part) ? "_ozone" : ""); }
 function prepSaveDraft() {
   var P = S.prep;
   if (!P.part || !prepName()) return;
@@ -2073,6 +2141,10 @@ async function prepSend() {
   var answers = qs.filter(function (q, i) { return q.kind !== "read" && !prepSkipped(qs, i); })
     .map(function (q) { return { no: q.no, answer: String(P.ans[q.no] || "").trim() }; });
   try {
+    if (prepSplit(P.part)) {
+      var fresh = await api("prep_get", { teacher: prepName(), month: P.month });
+      answers = prepMerge(P.part, P.ans, (fresh.mine && fresh.mine[P.part]) || {});
+    }
     await api("prep_submit", { month: P.month, part: P.part, teacher: prepName(), answers: answers });
     store(prepDraftKey());
     P.sent = P.part; P.part = null; P.data = null;
@@ -2094,7 +2166,10 @@ function prepBody() {
       }).join("") + "</div>";
   }
   var me = d.teachers.filter(function (t) { return t.name === who; })[0] || { name: who, group: "" };
-  var title = d.month + "月（" + (d.labels[d.month] || "") + "）の活動";
+  var split = prepSplit(1) || prepSplit(2), oz = split && prepCls() === "ozone", grp = oz ? "" : me.group;
+  var lab = d.labels[d.month] || "", two = lab.split("・");
+  if (split && two.length === 2) lab = two[oz ? 1 : 0];
+  var title = (split ? CLASSES[prepCls()].short + " " : "") + d.month + "月（" + lab + "）の活動";
 
   // 部の一覧
   if (!P.part) {
@@ -2104,13 +2179,14 @@ function prepBody() {
         return '<option value="' + m + '"' + (m === d.month ? " selected" : "") + ">" + m + "月（" + esc(d.labels[m] || "") + "）</option>";
       }).join("") + "</select></div>";
     }
-    h += '<div class="title"><span class="eyebrow">次回の活動の準備</span><h1>' + esc(title) + '</h1><span class="s">' + esc(me.name) + (me.group ? "・" + esc(me.group) + "担当" : "") + "</span></div>";
+    h += '<div class="title"><span class="eyebrow">次回の活動の準備</span><h1>' + esc(title) + '</h1><span class="s">' + esc(me.name) + (grp ? "・" + esc(grp) + "担当" : "") + "</span></div>";
+    if (split && !oz && me.group === "シード") h += '<p class="muted" style="margin:0">大曽根の分は、右上の「大曽根へ」で切りかえて答えてください。</p>';
     if (P.sent) h += '<div class="news" style="background:#e7f1ea;border:1px solid var(--green);color:var(--ink)">' + I.check +
       "<div><b>第" + P.sent + "部を送りました。ありがとうございます</b><span>" + (P.sent === 1 ? "みんなの回答をたいき先生がまとめます。第2部の質問は、まとめのあとに届きます。" : "たいき先生に届きました。") + "</span></div></div>";
     [1, 2].forEach(function (part) {
-      var qs = d.parts[part] || [], done = d.done[part];
+      var qs = prepQs(part), mine = prepMine(part), done = prepDone(part), must = prepMust(part);
       h += '<section class="card"><div class="card-head"><h2>第' + part + "部</h2>" +
-        (!qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
+        (!qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : !must ? '<span class="pill gray">ひとえ先生が答えます</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
       if (!qs.length) h += '<p class="muted">' + (part === 2 ? "第1部のまとめができたら、ここに質問が届きます。" : "質問が届くまでお待ちください。") + "</p>";
       else if (load(prepDraftKey(part))) {
         var dr = load(prepDraftKey(part)), cnt = Object.keys(dr.ans || {}).filter(function (k) { return String(dr.ans[k] || "").trim(); }).length;
@@ -2121,11 +2197,12 @@ function prepBody() {
       }
       else if (done) {
         qs.forEach(function (q) {
-          var a = d.mine[part][q.no];
-          if (q.kind !== "read" && a) h += '<div class="prep-ans"><span class="small">' + esc(prepInfo(q, me.group).ask || q.q) + "</span><b>" + esc(a) + "</b></div>";
+          var a = mine[q.no];
+          if (q.kind !== "read" && a) h += '<div class="prep-ans"><span class="small">' + esc(prepInfo(q, grp).ask || q.q) + "</span><b>" + esc(a) + "</b></div>";
         });
         h += '<button type="button" class="btn btn-outline" data-act="prepPart" data-p="' + part + '">答え直す</button>';
       } else {
+        if (!must) { h += '<p class="muted">大曽根は、ひとえ先生が全員を見ます。答えなくて大丈夫です。</p></section>'; return; }
         h += '<p class="muted">' + qs.length + '問・1〜2分で終わります。</p><button type="button" class="btn btn-primary" data-act="prepPart" data-p="' + part + '">答える</button>';
       }
       h += "</section>";
@@ -2140,16 +2217,16 @@ function prepBody() {
   var a = P.ans[q.no] === undefined ? "" : String(P.ans[q.no]);
   var w = '<div class="prep"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="small" style="font-size:13px">' + esc(title) + "｜第" + P.part + '部</span><b style="font-size:14px">' + pos + " / " + shown.length + "</b></div>" +
     '<div class="prep-bar"><div style="width:' + Math.round((pos - 1) / shown.length * 100) + '%"></div></div>';
-  var info = prepInfo(q, me.group);
+  var info = prepInfo(q, grp);
   if (info.time.length || info.goal.length || info.rule.length) {
     w += '<div class="prep-goal">' + (info.time.length ? '<span class="k">時間</span>' + info.time.map(function (t) { return '<span class="t">' + esc(t) + "</span>"; }).join("") : "") +
-      (info.goal.length ? '<span class="k">' + (me.group ? esc(me.group) + "の" : "") + "ゴール</span>" + info.goal.map(function (t) { return '<span class="g">' + esc(t) + "</span>"; }).join("") : "") +
+      (info.goal.length ? '<span class="k">' + (grp ? esc(grp) + "の" : oz ? "大曽根の" : "") + "ゴール</span>" + info.goal.map(function (t) { return '<span class="g">' + esc(t) + "</span>"; }).join("") : "") +
       (info.rule.length ? '<span class="k">全員の約束</span>' + info.rule.map(function (t) { return '<span class="g">' + esc(t) + "</span>"; }).join("") : "") + "</div>";
   }
   if (P.part === 2 && q.kind === "text") {
-    var mine1 = (d.parts[1] || []).filter(function (x) { return x.kind === "text" && (d.mine[1] || {})[x.no] && !/保護者へのひとこと/.test(x.q); });
+    var m1 = prepMine(1), mine1 = prepQs(1).filter(function (x) { return x.kind === "text" && m1[x.no] && !/保護者へのひとこと/.test(x.q); });
     if (mine1.length) w += '<details class="prep-mine"><summary>第1部で書いたことを見る</summary>' + mine1.map(function (x) {
-      return '<span class="small">' + esc(x.q) + "</span><p>" + esc(d.mine[1][x.no]) + "</p>"; }).join("") + "</details>";
+      return '<span class="small">' + esc(x.q) + "</span><p>" + esc(m1[x.no]) + "</p>"; }).join("") + "</details>";
   }
   if (q.kind === "read") {
     w += "<h1>" + esc(q.q) + '</h1><p class="prep-read">' + esc(info.body) + "</p>" +
@@ -2222,7 +2299,7 @@ function adminPrep() {
       var list = d.answers.filter(function (a) { return a.part === part && a.no === q.no; });
       h += '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line2);padding-top:12px"><b style="font-size:15px">' + esc(q.q) + "</b>" +
         (list.length ? list.map(function (a) {
-          return '<div class="prep-ans"><span class="small">' + esc(a.teacher) + (a.group ? "・" + esc(a.group) : "") + (prepInfo(q, a.group).ask ? "<br>" + esc(prepInfo(q, a.group).ask) : "") + "</span><span>" + esc(a.a) + "</span></div>";
+          return '<div class="prep-ans"><span class="small">' + esc(a.teacher) + (a.group ? "・" + esc(a.group) : "") + (prepInfo(prepView(q, "kanayama"), a.group).ask ? "<br>" + esc(prepInfo(prepView(q, "kanayama"), a.group).ask) : "") + "</span><span>" + esc(a.a) + "</span></div>";
         }).join("") : '<span class="small">まだ回答がありません</span>') + "</div>";
     });
     h += "</section>";
@@ -2243,7 +2320,7 @@ function prepNeedsMe() {
   var p = S.prep.data;
   if (!p || !p.months || !p.months.length) return false;
   if (!prepName()) return true;
-  return [1, 2].some(function (k) { return (p.parts[k] || []).length && (!p.done[k] || load(prepDraftKey(k))); });
+  return [1, 2].some(function (k) { return prepQs(k).length && prepMust(k) && (!prepDone(k) || load(prepDraftKey(k))); });
 }
 function staffDots(d) {
   return {
