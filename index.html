@@ -2004,7 +2004,11 @@ var PREP_CLS = { "金山": "kanayama", "大曽根": "ozone" }, PREP_OZ = "【大
 function prepCls() { return (S.session && S.session.classId) || "kanayama"; }
 function prepRaw(part) { var d = S.prep.data; return (d && d.parts[part]) || []; }
 function prepSplit(part) { return prepRaw(part).some(function (q) { return /^【(金山|大曽根)(だけ)?】/m.test(q.body || ""); }); }
-function prepOnly(q) { var m = String(q.body || "").match(/^【(金山|大曽根)だけ】/m); return m ? PREP_CLS[m[1]] : ""; }
+// 選ぶ質問の欄は選択肢だけなので、次の「具体的に」の質問と同じ教室にする
+function prepOnly(q) {
+  if (q.kind === "choice") [1, 2].some(function (p) { var c = prepChild(prepRaw(p), q); if (c) q = c; return !!c; });
+  var m = String(q.body || "").match(/^【(金山|大曽根)だけ】/m); return m ? PREP_CLS[m[1]] : "";
+}
 function prepView(q, cls) {
   var body = String(q.body || "").split("\n").filter(function (l) { return !/^【(金山|大曽根)だけ】/.test(l); }).map(function (l) {
     var m = l.match(/^【(金山|大曽根)】(.*)$/);
@@ -2060,7 +2064,8 @@ function prepMerge(part, ans, all) {
   });
   return out;
 }
-function prepDone(part) { var d = S.prep.data; return !!d.done[part] && (!prepSplit(part) || prepAnswered(part, prepCls(), d.mine[part] || {})); }
+function prepReadOnly(part) { var qs = prepQs(part); return qs.length > 0 && qs.every(function (q) { return q.kind === "read"; }); }
+function prepDone(part) { var d = S.prep.data; return prepReadOnly(part) || !!d.done[part] && (!prepSplit(part) || prepAnswered(part, prepCls(), d.mine[part] || {})); }
 // 大曽根は、ひとえ先生が全員を見る（2026-12-17）。ほかのスタッフには、大曽根の質問の赤い丸を出さない
 function prepMust(part) {
   if (!prepSplit(part) || prepCls() !== "ozone") return true;
@@ -2211,8 +2216,11 @@ function prepBody() {
     [1, 2].forEach(function (part) {
       var qs = prepQs(part), mine = prepMine(part), done = prepDone(part), must = prepMust(part);
       h += '<section class="card"><div class="card-head"><h2>第' + part + "部</h2>" +
-        (!qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : !must ? '<span class="pill gray">ひとえ先生が答えます</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
+        (prepReadOnly(part) ? '<span class="pill gray">読むだけ</span>' : !qs.length ? '<span class="pill gray">まだ届いていません</span>' : done ? '<span class="pill ok">回答済み</span>' : !must ? '<span class="pill gray">ひとえ先生が答えます</span>' : '<span class="pill warn">まだ答えていません</span>') + "</div>";
       if (!qs.length) h += '<p class="muted">' + (part === 2 ? "第1部のまとめができたら、ここに質問が届きます。" : "質問が届くまでお待ちください。") + "</p>";
+      else if (prepReadOnly(part)) {
+        h += qs.map(function (q) { return '<h3 style="margin:8px 0 0;font-size:16px">' + esc(q.q) + "</h3>" + prepReadHtml(prepInfo(q, grp).body, grp); }).join("") + '<p class="small" style="margin:0">答える質問はありません。</p>';
+      }
       else if (load(prepDraftKey(part))) {
         var dr = load(prepDraftKey(part)), cnt = Object.keys(dr.ans || {}).filter(function (k) { return String(dr.ans[k] || "").trim(); }).length;
         h = h.replace(/<span class="pill (warn|ok)">(まだ答えていません|回答済み)<\/span><\/div>$/, '<span class="pill warn">途中まで</span></div>');
@@ -2346,7 +2354,7 @@ function prepNeedsMe() {
   var p = S.prep.data;
   if (!p || !p.months || !p.months.length) return false;
   if (!prepName()) return true;
-  return [1, 2].some(function (k) { return prepQs(k).length && prepMust(k) && (!prepDone(k) || load(prepDraftKey(k))); });
+  return [1, 2].some(function (k) { return prepQs(k).length && !prepReadOnly(k) && prepMust(k) && (!prepDone(k) || load(prepDraftKey(k))); });
 }
 function staffDots(d) {
   return {
@@ -2425,7 +2433,7 @@ async function autoJoin(cls) {
 
 // スマホに前の画面が残っていたら、新しい画面に自動で入れかえる（画面を直して公開するときは、BUILD を変える）
 // スタッフの画面だけ。保護者の画面は、支払いの途中で読み直しにならないように、さわらない
-var BUILD = "20261217-5", buildAt = 0, firstSearch = location.search;
+var BUILD = "20261217-6", buildAt = 0, firstSearch = location.search;
 async function checkBuild() {
   if (Date.now() - buildAt < 60000 || !/^http/.test(location.protocol)) return;
   if (S.session ? S.session.role !== "staff" : load("kusuka_last_role") !== "staff") return;
