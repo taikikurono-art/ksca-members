@@ -165,6 +165,8 @@ img{display:block}
 .hs-ck{display:flex;gap:12px;align-items:center;min-height:48px;padding:6px 0;border:0;border-top:1px solid var(--line2);background:none;text-align:left;font-size:15px}
 .hs-ck i{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--field);font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}
 .hs-ck[aria-pressed="true"] i{background:var(--green);border-color:var(--green)}
+.hs-ck small{display:block;font-size:12px;color:var(--green);font-weight:700}
+.hs-who{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--green-s);color:var(--green);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700}
 .hs-team{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .hs-kids{display:flex;flex-wrap:wrap;gap:8px}
 .hs-kids button{min-height:44px;border-radius:22px;border:1px solid var(--field);background:var(--surface);padding:0 14px;font-size:15px}
@@ -1274,17 +1276,18 @@ var ACTIONS = {
   // 引率スタッフ
   staffGroup: function (el) { S.staff.group = el.dataset.g; rerenderCheck(); },
   staffReload: function () { loadStaff(); },
-  staffTab: function (el) { S.staff.tab = el.dataset.t; renderStaff(); window.scrollTo(0, 0); if (el.dataset.t === "prep" && !S.prep.data) loadPrep(); },
+  staffTab: function (el) { S.staff.tab = el.dataset.t; renderStaff(); window.scrollTo(0, 0); if (el.dataset.t === "hansei") hsSync(); if (el.dataset.t === "prep" && !S.prep.data) loadPrep(); },
 
   // 準備の質問
   photoToggle: function () { S.staff.photoOpen = !S.staff.photoOpen; if (S.staff.photoOpen) store("kusuka_seen_photo", PHOTO_RULES_VER); renderStaff(); },
   hsGo: function (el) { var d = S.staff.data, h = hsLoad(d); h.step = Number(el.dataset.i); hsSave(d, h); renderStaff(); window.scrollTo(0, 0); },
   hsNext: function () {
     var d = S.staff.data, h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1);
-    h.done[i] = 1; if (i < HANSEI.length - 1) h.step = i + 1;
-    hsSave(d, h); renderStaff(); window.scrollTo(0, 0);
+    if (i < HANSEI.length - 1) h.step = i + 1;
+    hsPut(d, h, "done|" + i, true); renderStaff(); window.scrollTo(0, 0);
   },
-  hsTick: function (el) { var d = S.staff.data, h = hsLoad(d), k = el.dataset.k; if (h.ck[k]) delete h.ck[k]; else h.ck[k] = 1; hsSave(d, h); renderStaff(); },
+  hsTick: function (el) { var d = S.staff.data, h = hsLoad(d), k = el.dataset.k; hsPut(d, h, k, !hsNames(d, h, k).length); renderStaff(); },
+  hsUndo: function (el) { var d = S.staff.data; hsPut(d, hsLoad(d), "done|" + el.dataset.i, false); renderStaff(); },
   hsCopy: async function () {
     var h = hsLoad(S.staff.data);
     if (!String(h.msg || "").trim()) { toast("メッセージを書いてからコピーしてください"); return; }
@@ -1772,6 +1775,7 @@ async function loadStaff() {
     S.staff.month = S.staff.data.month;
     S.staff.syncedAt = nowHM();
     renderStaff();
+    if (S.staff.tab === "hansei") hsSync();
     startStaffPolling();
     if (!S.prep.data) loadPrep();
   } catch (err) { if (S.session) toast(err.message); }
@@ -1881,7 +1885,7 @@ function photoRulesBox() {
 }
 
 // =============================================================
-// 反省会の進行（解散してからポストに入れるまでを、1つずつ進める。記録はこの端末の中だけ）
+// 反省会の進行（解散してからポストに入れるまでを、1つずつ進める。「できた」とチェックは全員で共有。メッセージの下書きと、今見ている番号は、この端末の中だけ）
 // =============================================================
 var HANSEI = [
   { t: "ベストショットを決める", w: "解散したその場で・みんな", d: "1人の子に1枚。家に届く写真です。", kids: "shot", kd: "選んだ子", l: [["みんな", ["選んだ写真を、責任者のスマホに送った"]]] },
@@ -1902,6 +1906,55 @@ function hsLoad(d) {
   return h;
 }
 function hsSave(d, h) { h.at = Date.now(); store(hsKey(d), h); }
+// みんなの「できた」とチェック：GASの hansei が { items: { キー: [押した人] } } を返す。
+// 送れていない操作（q）は端末に残し、つながったときに送り直す。GASがまだ古いときは、今までどおり端末の中だけで動く
+var HS = { key: "", items: null, off: false, fail: false, busy: false, timer: null };
+function hsNames(d, h, k) {
+  var a = HS.key === hsKey(d) && HS.items ? (HS.items[k] || []).slice() : [], me = prepName() || "スタッフ";
+  if (!(HS.key === hsKey(d) && HS.items)) return (k.indexOf("done|") === 0 ? h.done[k.slice(5)] : h.ck[k]) ? [me] : [];
+  (h.q || []).forEach(function (o) { if (o.k !== k) return; if (!o.on) a = []; else if (a.indexOf(o.who) < 0) a.push(o.who); });
+  return a;
+}
+function hsPut(d, h, k, on) {
+  if (k.indexOf("done|") === 0) { if (on) h.done[k.slice(5)] = 1; else delete h.done[k.slice(5)]; }
+  else if (on) h.ck[k] = 1; else delete h.ck[k];
+  h.q = (h.q || []).concat({ k: k, on: !!on, who: prepName() || "スタッフ" });
+  hsSave(d, h); hsSync();
+}
+async function hsSync() {
+  var d = S.staff.data;
+  if (!d || !S.session || S.session.role !== "staff" || HS.off || HS.busy) return;
+  var key = hsKey(d), h = hsLoad(d);
+  if (HS.key !== key) { HS.key = key; HS.items = null; }
+  // 共有になる前に、この端末だけに付けていたチェックを、最初の1回だけ送る
+  if (!h.shared) {
+    var me = prepName() || "スタッフ";
+    h.q = Object.keys(h.done).map(function (i) { return "done|" + i; }).concat(Object.keys(h.ck)).map(function (k) { return { k: k, on: true, who: me }; });
+    h.shared = 1; hsSave(d, h);
+  }
+  var ops = (h.q || []).slice(0, 100); HS.busy = true;
+  try {
+    var r = await api("hansei", { month: d.month, ops: ops });
+    h = load(key) || h; h.q = (h.q || []).slice(ops.length); store(key, h);
+    if (HS.key === key) HS.items = r.items || {};
+    HS.fail = false;
+  } catch (e) {
+    if (e.code === "forbidden") HS.off = true; else HS.fail = true;
+  }
+  HS.busy = false;
+  if (!S.session || !S.staff.data) return;
+  hsPaint();
+  if (!HS.off && !HS.fail && ((hsLoad(S.staff.data).q || []).length || hsKey(S.staff.data) !== key)) hsSync();
+}
+// 届いた内容を画面に出す。メッセージを書いている途中は、書きかえない
+function hsPaint() {
+  if (S.staff.tab !== "hansei" || typeof S.staff.guide === "number") return;
+  var el = document.activeElement; if (el && /^(TEXTAREA|SELECT|INPUT)$/.test(el.tagName)) return;
+  var box = document.getElementById("hsBox"); if (!box) return;
+  var html = hanseiBody(S.staff.data); if (html !== HS.html) { box.innerHTML = html; HS.html = html; }
+}
+setInterval(function () { if (!document.hidden && S.staff.tab === "hansei") hsSync(); }, 15000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden && S.staff.tab === "hansei") hsSync(); });
 function hsMonth(m, n) { return (m - 1 + n) % 12 + 1; }
 function hsTitle(x, d) { return x.prep ? hsMonth(d.month, x.prep) + "月" + (x.prep === 1 ? "の" : "") + x.t : x.t; }
 function hsMsgText(h) { var d = S.staff.data; return CLASSES[d.classId].short + " " + d.dateLabel + "\n【" + (prepName() || "名前") + "】\n" + String(h.msg || "").trim(); }
@@ -1912,11 +1965,13 @@ function hsBanner(d) {
 function hanseiBody(d) {
   var h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1), x = HANSEI[i], last = i === HANSEI.length - 1;
   var o = '<div class="prep"><nav class="hs-nav" aria-label="反省会の流れ">' + HANSEI.map(function (y, j) {
-    return '<button type="button" data-act="hsGo" data-i="' + j + '" class="' + (h.done[j] ? "done" : "") + '"' + (j === i ? ' aria-current="step"' : "") + ' aria-label="' + (j + 1) + " " + esc(hsTitle(y, d)) + '">' + (j + 1) + "</button>";
+    return '<button type="button" data-act="hsGo" data-i="' + j + '" class="' + (hsNames(d, h, "done|" + j).length ? "done" : "") + '"' + (j === i ? ' aria-current="step"' : "") + ' aria-label="' + (j + 1) + " " + esc(hsTitle(y, d)) + (hsNames(d, h, "done|" + j).length ? "（できた）" : "") + '">' + (j + 1) + "</button>";
   }).join("") + '</nav><div class="title"><span class="eyebrow">' + (i + 1) + " / " + HANSEI.length + "　" + esc(x.w) + "</span><h1>" + esc(hsTitle(x, d)) + '</h1><span class="s">' + esc(x.d) + "</span></div>";
+  var who = hsNames(d, h, "done|" + i);
+  if (who.length) o += '<div class="hs-who"><span>✓ できた：' + esc(who.join("・")) + '</span><button type="button" class="link" data-act="hsUndo" data-i="' + i + '">取り消す</button></div>';
   if (x.kids) {
     var came = d.children.filter(function (c) { return c.checked; }), kids = came.length ? came : d.children;
-    var on = function (c) { return !!h.ck[x.kids + "|" + c.name]; }, n = kids.filter(on).length, teams = [];
+    var on = function (c) { return hsNames(d, h, x.kids + "|" + c.name).length > 0; }, n = kids.filter(on).length, teams = [];
     kids.forEach(function (c) { var g = c.group || "グループなし"; if (teams.indexOf(g) < 0) teams.push(g); });
     o += '<section class="card"><div class="card-head"><h2>' + esc(x.kd) + '</h2><b style="font-family:var(--round);font-size:26px;color:' + (kids.length && n === kids.length ? "var(--green)" : "var(--warn)") + '">' + n + ' <span style="font-size:15px;color:var(--sub)">/ ' + kids.length + "人</span></b></div>" +
       (!kids.length ? '<p class="muted">この月に参加するお子さまがいません。</p>' : (came.length ? "" : '<p class="muted">当日チェックがまだなので、参加予定の子を全員出しています。</p>') +
@@ -1934,13 +1989,13 @@ function hanseiBody(d) {
   if (x.prep) o += '<section class="card"><p class="muted">' + (x.prep === 1 ? "自分の答えを読んで、直すところがあれば「答え直す」から直します。まだの人は、ここで答えます。" : "第1部に答えます。まだ届いていないときは、責任者に聞いてください。") + '</p><button type="button" class="btn btn-primary" data-act="hsPrep" data-m="' + hsMonth(d.month, x.prep) + '">' + hsMonth(d.month, x.prep) + "月の準備をひらく</button></section>";
   (x.l || []).forEach(function (c, p) {
     o += '<section class="card"><h2>' + esc(c[0]) + "</h2>" + c[1].map(function (t, q) {
-      var k = "s" + i + "-" + p + "-" + q, v = !!h.ck[k];
-      return '<button type="button" class="hs-ck" data-act="hsTick" data-k="' + k + '" aria-pressed="' + v + '"><i aria-hidden="true">' + (v ? "✓" : "") + "</i><span>" + esc(t) + "</span></button>";
+      var k = "s" + i + "-" + p + "-" + q, w = hsNames(d, h, k), v = w.length > 0;
+      return '<button type="button" class="hs-ck" data-act="hsTick" data-k="' + k + '" aria-pressed="' + v + '"><i aria-hidden="true">' + (v ? "✓" : "") + "</i><span>" + esc(t) + (v ? '<small>' + esc(w.join("・")) + "</small>" : "") + "</span></button>";
     }).join("") + "</section>";
   });
   o += '<div style="display:flex;gap:10px">' + (i ? '<button type="button" class="btn btn-outline" data-act="hsGo" data-i="' + (i - 1) + '">もどる</button>' : "") +
-    '<button type="button" class="btn btn-primary" style="flex:1;min-height:56px;font-size:16px" data-act="hsNext">' + (last ? (h.done[i] ? "おつかれさまでした" : "反省会を終わる") : "できた。次へ") + "</button></div>";
-  return o + '<p class="small" style="text-align:center;margin:0">チェックは、このスマホの中だけに残ります。</p></div>';
+    '<button type="button" class="btn btn-primary" style="flex:1;min-height:56px;font-size:16px" data-act="hsNext">' + (last ? (who.length ? "おつかれさまでした" : "反省会を終わる") : "できた。次へ") + "</button></div>";
+  return o + '<p class="small" style="text-align:center;margin:0">' + (HS.off ? "チェックは、このスマホの中だけに残ります。" : HS.fail ? "今は電波が届いていません。つながったら、みんなに反映します。" : "「できた」とチェックは、ほかのスタッフの画面にも15秒ほどで出ます。") + "</p></div>";
 }
 document.addEventListener("input", function (e) {
   if (e.target.id !== "hsMsg" || !S.staff.data) return;
@@ -2473,7 +2528,7 @@ function renderStaff() {
   if (tab === "resume" && resumeSig(d)) store("kusuka_seen_resume_" + d.month, resumeSig(d));
   var guide = typeof S.staff.guide === "number";
   var body = guide ? guideBody() : tab === "prep" ? prepBody() :
-    tab === "hansei" ? hsBanner(d) + monthSel + hanseiBody(d) :
+    tab === "hansei" ? hsBanner(d) + monthSel + '<div id="hsBox">' + (HS.html = hanseiBody(d)) + "</div>" :
     tab === "resume" ? monthSel + payCard() + resumeBody(d) :
     monthSel + photoRulesBox() + checkBody(d) +
     '<div class="small" style="text-align:center">' + (S.staff.syncState === "saving" ? '<span class="spin"></span> 保存中…' : "ほかのスタッフのチェックも30秒ごとに反映・最終 " + esc(S.staff.syncedAt)) +
@@ -2521,7 +2576,7 @@ async function autoJoin(cls) {
 
 // スマホに前の画面が残っていたら、新しい画面に自動で入れかえる（画面を直して公開するときは、BUILD を変える）
 // スタッフの画面だけ。保護者の画面は、支払いの途中で読み直しにならないように、さわらない
-var BUILD = "20261217-8", buildAt = 0, firstSearch = location.search;
+var BUILD = "20261219-1", buildAt = 0, firstSearch = location.search;
 async function checkBuild() {
   if (Date.now() - buildAt < 60000 || !/^http/.test(location.protocol)) return;
   if (S.session ? S.session.role !== "staff" : load("kusuka_last_role") !== "staff") return;
