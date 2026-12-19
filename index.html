@@ -166,6 +166,8 @@ img{display:block}
 .hs-ck i{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--field);font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}
 .hs-ck[aria-pressed="true"] i{background:var(--green);border-color:var(--green)}
 .hs-ck small{display:block;font-size:12px;color:var(--green);font-weight:700}
+.hs-m{border-top:1px solid var(--line2);padding:10px 0 4px}
+.hs-m p{margin:4px 0 0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
 .hs-who{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--green-s);color:var(--green);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700}
 .hs-team{display:flex;flex-direction:column;gap:6px;font-size:13px}
 .hs-kids{display:flex;flex-wrap:wrap;gap:8px}
@@ -1283,11 +1285,23 @@ var ACTIONS = {
   hsGo: function (el) { var d = S.staff.data, h = hsLoad(d); h.step = Number(el.dataset.i); hsSave(d, h); renderStaff(); window.scrollTo(0, 0); },
   hsNext: function () {
     var d = S.staff.data, h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1);
+    if (HANSEI[i].msg && !HS.off && prepName() && hsUnsent(d, h)) { hsSend(d, h); toast("メッセージも送りました", true); h = hsLoad(d); }
     if (i < HANSEI.length - 1) h.step = i + 1;
     hsPut(d, h, "done|" + i, true); renderStaff(); window.scrollTo(0, 0);
   },
   hsTick: function (el) { var d = S.staff.data, h = hsLoad(d), k = el.dataset.k; hsPut(d, h, k, !hsNames(d, h, k).length); renderStaff(); },
   hsUndo: function (el) { var d = S.staff.data; hsPut(d, hsLoad(d), "done|" + el.dataset.i, false); renderStaff(); },
+  hsSend: function () {
+    var d = S.staff.data, h = hsLoad(d);
+    if (!String(h.msg || "").trim()) { toast("メッセージを書いてから送ってください"); return; }
+    if (!prepName()) { toast("「準備」のページで、自分の名前を選んでから送ってください"); return; }
+    if (hsUnsent(d, h)) hsSend(d, h);
+    renderStaff(); toast("送りました", true);
+  },
+  hsCopyAll: async function () {
+    var d = S.staff.data, t = hsMsgs(d, hsLoad(d)).map(function (m) { return "💬 " + m.who + "より\n" + m.text; }).join("\n\n");
+    try { await navigator.clipboard.writeText(t); toast("コピーしました", true); } catch (e) { toast("コピーできませんでした。文字を長押しして選んでください"); }
+  },
   hsCopy: async function () {
     var h = hsLoad(S.staff.data);
     if (!String(h.msg || "").trim()) { toast("メッセージを書いてからコピーしてください"); return; }
@@ -1885,14 +1899,14 @@ function photoRulesBox() {
 }
 
 // =============================================================
-// 反省会の進行（解散してからポストに入れるまでを、1つずつ進める。「できた」とチェックは全員で共有。メッセージの下書きと、今見ている番号は、この端末の中だけ）
+// 反省会の進行（解散してからポストに入れるまでを、1つずつ進める。「できた」とチェックと、送ったメッセージは全員で共有。書きかけのメッセージと、今見ている番号は、この端末の中だけ）
 // =============================================================
 var HANSEI = [
   { t: "ベストショットを決める", w: "解散したその場で・みんな", d: "1人の子に1枚。家に届く写真です。", kids: "shot", kd: "選んだ子", l: [["みんな", ["選んだ写真を、責任者のスマホに送った"]]] },
   { t: "二手に分かれる", w: "責任者／スタッフ", d: "印刷と店さがしを、同時に進めます。", l: [["責任者：印刷", ["ファミマなどで、ベストショットを印刷する"]], ["スタッフ：店さがし", ["ファミレスなど、作業できる店を探す", "封筒・シート・案内・ペンを持っていく", "決まった店を、責任者にLINEで送る"]]] },
   { t: "アルバムの写真をしぼる", w: "店に入ったら・スタッフ", d: "「のこす写真だけが入っている」状態にします。", l: [["スタッフ", ["撮った写真を「クスカ追加用アルバム」に入れた", "自分の写真から、ぶれ・似た写真を外した", "他のお客さんの顔が大きく写った写真を外した"]], ["責任者", ["残った写真を全部、保護者に見せるアルバムに追加した"]]] },
-  { t: "メッセージを書く", w: "みんな", d: "保護者への配信文に入ります。", msg: true },
-  { t: "配信文を確認する", w: "責任者", d: "みんなのメッセージを入れて、保護者に送る文を作ります。", l: [["責任者", ["全員のメッセージを入れた", "アルバムのリンクを入れた", "事実とちがうところがないか読んだ"]]] },
+  { t: "メッセージを書く", w: "みんな", d: "保護者への配信文に入ります。書いて送ると、責任者の画面に出ます。", msg: true },
+  { t: "配信文を確認する", w: "責任者", d: "みんなのメッセージを入れて、保護者に送る文を作ります。", msgs: true, l: [["責任者", ["全員のメッセージを入れた", "アルバムのリンクを入れた", "事実とちがうところがないか読んだ"]]] },
   { t: "写真にコメントを書く", w: "写真が届いたら・みんな", d: "担当したスタッフが、その子への一言を。", kids: "comment", kd: "書けた子" },
   { t: "封筒に入れる", w: "みんな", d: "ほかの子の写真や住所が届かないように、2人で確かめます。", kids: "envelope", kd: "できた子", l: [["1つの封筒に入れるもの", ["コメントを書いた写真", "ふりかえりシート（その子のクラスのもの）", "次の案内"]], ["封をする前に", ["宛名と写真の子が同じか、別のスタッフがもう一度見た", "切手を貼った"]]] },
   { t: "第2部を見直す", w: "スタッフそれぞれ", d: "もう答えてあるので、必要なところだけ直します。", prep: 1, l: [["みんなで確かめる", ["詳しいタイムテーブルを見て、無理がないか確かめた", "仕事の分担で、重なりと空きを決めた", "足りない道具や食材を、責任者に伝えた"]]] },
@@ -1908,7 +1922,7 @@ function hsLoad(d) {
 function hsSave(d, h) { h.at = Date.now(); store(hsKey(d), h); }
 // みんなの「できた」とチェック：GASの hansei が { items: { キー: [押した人] } } を返す。
 // 送れていない操作（q）は端末に残し、つながったときに送り直す。GASがまだ古いときは、今までどおり端末の中だけで動く
-var HS = { key: "", items: null, off: false, fail: false, busy: false, timer: null };
+var HS = { key: "", items: null, msgs: [], off: false, fail: false, busy: false, timer: null };
 function hsNames(d, h, k) {
   var a = HS.key === hsKey(d) && HS.items ? (HS.items[k] || []).slice() : [], me = prepName() || "スタッフ";
   if (!(HS.key === hsKey(d) && HS.items)) return (k.indexOf("done|") === 0 ? h.done[k.slice(5)] : h.ck[k]) ? [me] : [];
@@ -1921,11 +1935,24 @@ function hsPut(d, h, k, on) {
   h.q = (h.q || []).concat({ k: k, on: !!on, who: prepName() || "スタッフ" });
   hsSave(d, h); hsSync();
 }
+// 送られたメッセージ（まだ送れていない自分の分も入れる）
+function hsMsgs(d, h) {
+  var a = HS.key === hsKey(d) ? HS.msgs.slice() : [];
+  (h.q || []).forEach(function (o) { if (o.k === "msg") a = a.filter(function (m) { return m.who !== o.who; }).concat({ who: o.who, text: o.text }); });
+  return a;
+}
+function hsMine(d, h) { var me = prepName(); return hsMsgs(d, h).filter(function (m) { return m.who === me; })[0]; }
+function hsSend(d, h) {
+  h.q = (h.q || []).concat({ k: "msg", on: true, who: prepName(), text: String(h.msg).trim().slice(0, 100) });
+  hsSave(d, h); hsSync();
+}
+// 書いたのに、まだ送っていない（または、送ったあとに書き直した）
+function hsUnsent(d, h) { var t = String(h.msg || "").trim(), m = hsMine(d, h); return !!t && (!m || m.text !== t); }
 async function hsSync() {
   var d = S.staff.data;
   if (!d || !S.session || S.session.role !== "staff" || HS.off || HS.busy) return;
   var key = hsKey(d), h = hsLoad(d);
-  if (HS.key !== key) { HS.key = key; HS.items = null; }
+  if (HS.key !== key) { HS.key = key; HS.items = null; HS.msgs = []; }
   // 共有になる前に、この端末だけに付けていたチェックを、最初の1回だけ送る
   if (!h.shared) {
     var me = prepName() || "スタッフ";
@@ -1936,7 +1963,7 @@ async function hsSync() {
   try {
     var r = await api("hansei", { month: d.month, ops: ops });
     h = load(key) || h; h.q = (h.q || []).slice(ops.length); store(key, h);
-    if (HS.key === key) HS.items = r.items || {};
+    if (HS.key === key) { HS.items = r.items || {}; HS.msgs = r.msgs || []; }
     HS.fail = false;
   } catch (e) {
     if (e.code === "forbidden") HS.off = true; else HS.fail = true;
@@ -1962,6 +1989,7 @@ function hsMsgText(h) { var d = S.staff.data; return CLASSES[d.classId].short + 
 function hsBanner(d) {
   return '<div class="hs-banner ' + d.classId + '"><b>' + esc(CLASSES[d.classId].short) + "クラス</b><span>" + esc(d.dateLabel) + "の反省会</span></div>";
 }
+function hsSentText(d, h) { return hsUnsent(d, h) ? (hsMine(d, h) ? "書き直した分は、まだ送っていません。" : "まだ送っていません。") : hsMine(d, h) ? "✓ 送りました。直したいときは、書きかえてもう一度送れます。" : ""; }
 function hanseiBody(d) {
   var h = hsLoad(d), i = Math.min(h.step || 0, HANSEI.length - 1), x = HANSEI[i], last = i === HANSEI.length - 1;
   var o = '<div class="prep"><nav class="hs-nav" aria-label="反省会の流れ">' + HANSEI.map(function (y, j) {
@@ -1984,7 +2012,14 @@ function hanseiBody(d) {
   if (x.msg) {
     o += '<section class="card"><label for="hsMsg"><b>今日いちばん心に残った子どもの姿と、感じたこと</b></label><p class="muted">100字まで。お子さんの名前は書きません。</p>' +
       '<textarea id="hsMsg" rows="5" maxlength="100" placeholder="例：重いカートを3人で押し上げたあと、顔を見合わせて笑っていたのが忘れられません。">' + esc(h.msg) + '</textarea><p id="hsCount" class="prep-count" style="margin:0">' + prepCountText(h.msg, 100) + "</p>" +
-      '<button type="button" class="btn btn-outline" data-act="hsCopy">コピーして、責任者にLINEで送る</button></section>';
+      (HS.off ? '<button type="button" class="btn btn-outline" data-act="hsCopy">コピーして、責任者にLINEで送る</button>' :
+      '<button type="button" class="btn btn-outline" data-act="hsSend">' + (hsMine(d, h) ? "書き直して送る" : "送る") + '</button><p id="hsSent" class="small" style="margin:0">' + hsSentText(d, h) + "</p>") + "</section>";
+  }
+  if (x.msgs && !HS.off) {
+    var ms = hsMsgs(d, h);
+    o += '<section class="card"><h2>みんなのメッセージ（' + ms.length + "人）</h2>" + (ms.length ? ms.map(function (m) {
+      return '<div class="hs-m"><b>' + esc(m.who) + "</b><p>" + esc(m.text) + "</p></div>";
+    }).join("") + '<button type="button" class="btn btn-outline" data-act="hsCopyAll">全員分をコピーする</button>' : '<p class="muted">まだ届いていません。4番で書いて送ると、ここに出ます。</p>') + "</section>";
   }
   if (x.prep) o += '<section class="card"><p class="muted">' + (x.prep === 1 ? "自分の答えを読んで、直すところがあれば「答え直す」から直します。まだの人は、ここで答えます。" : "第1部に答えます。まだ届いていないときは、責任者に聞いてください。") + '</p><button type="button" class="btn btn-primary" data-act="hsPrep" data-m="' + hsMonth(d.month, x.prep) + '">' + hsMonth(d.month, x.prep) + "月の準備をひらく</button></section>";
   (x.l || []).forEach(function (c, p) {
@@ -2001,6 +2036,7 @@ document.addEventListener("input", function (e) {
   if (e.target.id !== "hsMsg" || !S.staff.data) return;
   var h = hsLoad(S.staff.data); h.msg = e.target.value; hsSave(S.staff.data, h);
   var c = document.getElementById("hsCount"); if (c) c.textContent = prepCountText(h.msg, 100);
+  var n = document.getElementById("hsSent"); if (n) n.textContent = hsSentText(S.staff.data, h);
 });
 
 // 引率レジュメの行を { time, what, where, note } の形にそろえる
