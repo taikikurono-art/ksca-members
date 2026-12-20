@@ -1000,7 +1000,7 @@ function viewDetail() {
   if (D().classInfo.hasSoar && act.soar) h += '<div style="display:flex;flex-direction:column;gap:6px"><span class="tag soar" style="align-self:flex-start">SOAR 中〜高学年</span><span style="font-size:14px;line-height:1.7;white-space:pre-line">' + esc(act.soar) + "</span></div>";
   h += "</section>";
 
-  var items = D().items[m] || [];
+  var items = itemsFor(m, D().items[m]);
   if (items.length) {
     var checks = load(itemKey(m)) || {};
     var n = items.filter(function (x, i) { return checks[i]; }).length;
@@ -1015,6 +1015,16 @@ function viewDetail() {
   page(h, "home");
 }
 
+// 持ち物：いつもの「基本セット」に、持ち物マスタに書いた「その月に足す物」を足して出す（2026-12-21 K-213）
+// 持ち物マスタの行は、足す物だけを書く。マナカ・ICカードが入っている行は、全部を書いていた前のやり方なので、そのまま出す
+var BASE_ITEMS = ["マナカなどのICカード（チャージ済み）", "水分", "活動ファイル", "タオル", "レジャーシート", "ハンカチ", "ティッシュ", "ゴミ袋"];
+function baseItems(m) { m = Number(m); var a = BASE_ITEMS.slice(); if (m >= 4 && m <= 9) a.splice(5, 0, "着替え"); return a; }
+function itemsOld(raw) { return (raw || []).some(function (x) { return /マナカ|ICカード/.test(x); }); }
+function itemsFor(m, raw) {
+  raw = (raw || []).filter(String);
+  if (itemsOld(raw)) return raw.slice();
+  return baseItems(m).concat(raw.filter(function (x) { return baseItems(m).indexOf(x) < 0; }));
+}
 function itemKey(m) { return "kusuka_items_" + S.session.classId + "_" + m; }
 
 // =============================================================
@@ -1910,6 +1920,7 @@ var HANSEI = [
   { t: "写真にコメントを書く", w: "写真が届いたら・みんな", d: "担当したスタッフが、その子への一言を。", kids: "comment", kd: "書けた子" },
   { t: "封筒に入れる", w: "みんな", d: "ほかの子の写真や住所が届かないように、2人で確かめます。", kids: "envelope", kd: "できた子", l: [["1つの封筒に入れるもの", ["コメントを書いた写真", "ふりかえりシート（その子のクラスのもの）", "次の案内"]], ["封をする前に", ["宛名と写真の子が同じか、別のスタッフがもう一度見た", "切手を貼った"]]] },
   { t: "第2部を見直す", w: "スタッフそれぞれ", d: "もう答えてあるので、必要なところだけ直します。", prep: 1, l: [["みんなで確かめる", ["詳しいタイムテーブルを見て、無理がないか確かめた", "仕事の分担で、重なりと空きを決めた", "足りない道具や食材を、責任者に伝えた"]]] },
+  { t: "持ち物を確かめる", w: "みんな", d: "郵送の案内では遅いので、ここで決めて、保護者のページに出します。", items: 1, l: [["みんなで確かめる", ["基本セットのほかに要る物を決めた", "いらない物が入っていないか見た"]], ["責任者", ["持ち物マスタに、足す物を書いた"]]] },
   { t: "の質問に答える", w: "みんな", d: "今日の活動が新しいうちに、次の次の活動を考えます。", prep: 2, l: [["帰る前に", ["スタッフ全員が第1部を送った", "封筒をポストに入れた", "配信文を保護者に送った"]]] }
 ];
 function hsKey(d) { return "kusuka_hansei_" + d.classId + "_" + d.month; }
@@ -1983,7 +1994,7 @@ function hsPaint() {
 setInterval(function () { if (!document.hidden && S.staff.tab === "hansei") hsSync(); }, 15000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden && S.staff.tab === "hansei") hsSync(); });
 function hsMonth(m, n) { return (m - 1 + n) % 12 + 1; }
-function hsTitle(x, d) { return x.prep ? hsMonth(d.month, x.prep) + "月" + (x.prep === 1 ? "の" : "") + x.t : x.t; }
+function hsTitle(x, d) { return x.prep ? hsMonth(d.month, x.prep) + "月" + (x.prep === 1 ? "の" : "") + x.t : x.items ? hsMonth(d.month, x.items) + "月の" + x.t : x.t; }
 function hsMsgText(h) { var d = S.staff.data; return CLASSES[d.classId].short + " " + d.dateLabel + "\n【" + (prepName() || "名前") + "】\n" + String(h.msg || "").trim(); }
 // どちらの教室の反省会かが、ひと目でわかるように（金山＝緑、大曽根＝紫）
 function hsBanner(d) {
@@ -2022,6 +2033,12 @@ function hanseiBody(d) {
     }).join("") + '<button type="button" class="btn btn-outline" data-act="hsCopyAll">全員分をコピーする</button>' : '<p class="muted">まだ届いていません。4番で書いて送ると、ここに出ます。</p>') + "</section>";
   }
   if (x.prep) o += '<section class="card"><p class="muted">' + (x.prep === 1 ? "自分の答えを読んで、直すところがあれば「答え直す」から直します。まだの人は、ここで答えます。" : "第1部に答えます。まだ届いていないときは、責任者に聞いてください。") + '</p><button type="button" class="btn btn-primary" data-act="hsPrep" data-m="' + hsMonth(d.month, x.prep) + '">' + hsMonth(d.month, x.prep) + "月の準備をひらく</button></section>";
+  if (x.items) {
+    var im = hsMonth(d.month, x.items), got = HS_ITEMS[im];
+    if (got === undefined) hsLoadItems(im);
+    o += got === undefined || got === "loading" ? '<section class="card"><div class="small"><span class="spin"></span> ' + im + "月の持ち物を読みこみ中…</div></section>" :
+      got === "err" ? '<section class="card"><p class="muted">' + im + '月の持ち物を読みこめませんでした。上のタブの「持ち物」で月を選んで見てください。</p></section>' : itemsBody(im, got);
+  }
   (x.l || []).forEach(function (c, p) {
     o += '<section class="card"><h2>' + esc(c[0]) + "</h2>" + c[1].map(function (t, q) {
       var k = "s" + i + "-" + p + "-" + q, w = hsNames(d, h, k), v = w.length > 0;
@@ -2123,8 +2140,31 @@ function resumeBody(d) {
   var row = function (k, v) { return v ? "<b>" + k + "</b><span>" + esc(v) + "</span>" : ""; };
   h += '<section class="card rs-stack"><h2 class="rs-h">保護者に伝えてあること</h2><div class="tl">' +
     row("集合", [a.meetTime, a.spot].filter(String).join("　")) + row("解散", a.dissolveTime) + row("場所", a.place) + row("交通費", a.transport) +
-    row("HOP", a.hop) + row("SOAR", a.soar) + row("服装", a.clothes) + row("持ち物", items.join("、")) + "</div></section>";
+    row("HOP", a.hop) + row("SOAR", a.soar) + row("服装", a.clothes) + row("持ち物", itemsFor(d.month, items).join("、")) + "</div></section>";
   return h;
+}
+
+// 持ち物：基本セットと、その月に足す物を分けて見せる（保護者のページには、合わせた一覧が出る）
+function itemsBody(m, raw) {
+  raw = (raw || []).filter(String);
+  var li = function (a) { return '<ul class="rs-ul">' + a.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; };
+  if (itemsOld(raw)) return '<section class="card rs-stack"><h2 class="rs-h">' + m + '月の持ち物</h2>' + li(raw) +
+    '<p class="small" style="margin:0">この月は、前のやり方（全部を1行に書く形）で入っています。</p></section>';
+  var add = raw.filter(function (x) { return baseItems(m).indexOf(x) < 0; });
+  return '<section class="card rs-stack"><h2 class="rs-h">いつもの基本セット</h2>' + li(baseItems(m)) +
+    '<p class="small" style="margin:0">着替えは、4〜9月だけ基本セットに入ります。</p></section>' +
+    '<section class="card rs-stack"><h2 class="rs-h">' + m + '月に足す物</h2>' +
+    (add.length ? li(add) : '<p class="muted">まだ入っていません。基本セットだけが保護者に伝わります。</p>') + "</section>" +
+    '<p class="small" style="margin:0">足す物は、スプレッドシートの「持ち物マスタ」に、その月の行に足す物だけを書きます。基本セットは書きません。</p>';
+}
+// 反省会で、次の月の持ち物を見るために読みこむ
+var HS_ITEMS = {};
+async function hsLoadItems(m) {
+  if (HS_ITEMS[m] && HS_ITEMS[m] !== "err") return;
+  HS_ITEMS[m] = "loading";
+  try { var r = await api("staff_list", { month: m }); HS_ITEMS[m] = r.month === m ? (r.items || []) : []; }
+  catch (e) { HS_ITEMS[m] = "err"; }
+  hsPaint();
 }
 
 // =============================================================
@@ -2504,7 +2544,7 @@ function guideSteps() {
     { t: "みんなの約束", s: "どの活動でも同じです。",
       b: tl([["火", "火のそばから、大人が離れない"], ["食器", "自分の食器は、子どもが自分で片づける"], ["道具", "使ったものは、使ったグループが片づける"], ["写真", "個人のSNSに、子どもの写真を載せない"]]) + p("写真のくわしい決まりは、「当日チェック」の中の「撮影のルール」にあります。") },
     { t: "アプリで見るところは4つ", s: "上のボタンで切りかえます。",
-      b: tl([["準備", "次の活動の質問に答える"], ["当日チェック", "来た子の記録と、撮影のルール"], ["活動レジュメ", "時間・場所・役割・持ち物"], ["反省会", "解散したあとにすることを、順番に"]]) + p("<b>赤い丸</b>がついているところは、まだ見ていないか、答えていないところです。<br>教室は、右上の「" + (d.classId === "ozone" ? "金山" : "大曽根") + "へ」で切りかえます。") },
+      b: tl([["準備", "次の活動の質問に答える"], ["当日", "来た子の記録と、撮影のルール"], ["レジュメ", "時間・場所・役割"], ["持ち物", "いつもの基本セットと、その月に足す物"], ["反省会", "解散したあとにすることを、順番に"]]) + p("<b>赤い丸</b>がついているところは、まだ見ていないか、答えていないところです。<br>教室は、右上の「" + (d.classId === "ozone" ? "金山" : "大曽根") + "へ」で切りかえます。") },
     { t: "まず、次の活動を見てみましょう", s: esc(CLASSES[d.classId].short + "クラス　" + d.dateLabel),
       b: (meet ? tl([["集合", esc(meet.time) + "（スタッフ）"], ["場所", esc(meet.where || "活動レジュメを見てください")]]) : p("集合の時間と場所は、決まったら「活動レジュメ」に入ります。")) + p("このガイドは、「準備」の一番下からいつでも読み直せます。") }
   ];
@@ -2519,7 +2559,9 @@ function guideBody() {
 }
 
 // タブの赤い丸：先生に見てほしい・やってほしいものがあるタブに付ける
-var STAFF_TITLES = { prep: "準備", check: "当日チェック", resume: "活動レジュメ", hansei: "反省会" };
+var STAFF_TITLES = { prep: "準備", check: "当日チェック", resume: "活動レジュメ", items: "持ち物", hansei: "反省会" };
+// タブが5つになったので、長い名前は上のタブだけ短くする（画面の見出しは、もとの名前のまま）
+var STAFF_SHORT = { check: "当日", resume: "レジュメ" };
 var PHOTO_RULES_VER = "2026-12-17"; // 撮影ルールの中身を変えたら、この日付を変える（もう一度赤い丸が付く）
 function resumeSig(d) {
   if (!d || (!d.act && !(d.items || []).length && !(d.resume || []).length)) return "";
@@ -2542,8 +2584,8 @@ function staffDots(d) {
 }
 function staffNav(d, tab) {
   var dots = staffDots(d);
-  return '<nav class="stabs" aria-label="引率スタッフのページ">' + ["prep", "check", "resume", "hansei"].map(function (t) {
-    return '<button type="button" data-act="staffTab" data-t="' + t + '" aria-pressed="' + (tab === t) + '">' + STAFF_TITLES[t] +
+  return '<nav class="stabs" aria-label="引率スタッフのページ">' + ["prep", "check", "resume", "items", "hansei"].map(function (t) {
+    return '<button type="button" data-act="staffTab" data-t="' + t + '" aria-pressed="' + (tab === t) + '"' + (STAFF_SHORT[t] ? ' aria-label="' + STAFF_TITLES[t] + '"' : "") + ">" + (STAFF_SHORT[t] || STAFF_TITLES[t]) +
       (dots[t] ? '<span class="tdot" aria-hidden="true"></span><span class="sr">（見てください）</span>' : "") + "</button>";
   }).join("") + "</nav>";
 }
@@ -2566,6 +2608,7 @@ function renderStaff() {
   var body = guide ? guideBody() : tab === "prep" ? prepBody() :
     tab === "hansei" ? hsBanner(d) + monthSel + '<div id="hsBox">' + (HS.html = hanseiBody(d)) + "</div>" :
     tab === "resume" ? monthSel + payCard() + resumeBody(d) :
+    tab === "items" ? monthSel + itemsBody(d.month, d.items) :
     monthSel + photoRulesBox() + checkBody(d) +
     '<div class="small" style="text-align:center">' + (S.staff.syncState === "saving" ? '<span class="spin"></span> 保存中…' : "ほかのスタッフのチェックも30秒ごとに反映・最終 " + esc(S.staff.syncedAt)) +
     '</div><button type="button" class="link" style="align-self:center" data-act="staffReload">今すぐ更新</button>';
@@ -2612,7 +2655,7 @@ async function autoJoin(cls) {
 
 // スマホに前の画面が残っていたら、新しい画面に自動で入れかえる（画面を直して公開するときは、BUILD を変える）
 // スタッフの画面だけ。保護者の画面は、支払いの途中で読み直しにならないように、さわらない
-var BUILD = "20261219-1", buildAt = 0, firstSearch = location.search;
+var BUILD = "20261221-1", buildAt = 0, firstSearch = location.search;
 async function checkBuild() {
   if (Date.now() - buildAt < 60000 || !/^http/.test(location.protocol)) return;
   if (S.session ? S.session.role !== "staff" : load("kusuka_last_role") !== "staff") return;
