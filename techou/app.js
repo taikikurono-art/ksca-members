@@ -35,6 +35,8 @@ var App = (function () {
   function now() { return Demo ? Demo.now() : new Date(); }
   function sched(m) { return S.data.schedule.filter(function (e) { return e.month === m; })[0] || null; }
   function dateText(e) { return e ? e.label + "（" + e.dow + "）" : ""; }
+  // 「わかりました」を押したか：この端末か、サーバーの記録（ほかの端末で押した分）
+  function isRead(k) { return !!Store.get("techou_news_" + k) || (S.data.newsRead || []).indexOf(k) >= 0; }
   function quote() { return S.data.quotes[S.month]; }
   function title(act, e) { return act ? Rules.theme(act.summary || act.hop || act.soar) : ""; }
   var CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
@@ -117,7 +119,7 @@ var App = (function () {
     var isNext = !!e && (e.status === "next" || e.status === "today");
     var news = isNext ? S.data.news.filter(function (n) { return n.status !== "normal"; }) : [];
     var cancel = news.filter(function (n) { return n.status === "cancel"; })[0];
-    var unread = news.filter(function (n) { return n.status !== "cancel" && !Store.get("techou_news_" + Rules.newsKey(n, e.date)); })[0];
+    var unread = news.filter(function (n) { return n.status !== "cancel" && !isRead(Rules.newsKey(n, e.date)); })[0];
     var days = e ? Rules.daysText(Rules.daysLeft(e.date, now())) : "";
 
     var top = cancel ? "中止のお知らせ" : st === "done" ? "おわった活動" : isNext ? "つぎのクスカ　" + days : m + "月のクスカ　" + days;
@@ -247,7 +249,7 @@ var App = (function () {
       (n.message ? '<p class="pre">' + esc(n.message) + "</p>" : "") + (n.status === "change" ? facts(S.data.acts[S.month]) : "") + btn("btn p", "readNews", "わかりました", { key: Rules.newsKey(n, e.date) }) + "</section>";
   }
   function cancelCard(n, q, e) {
-    var next = nextOf(), key = Rules.newsKey(n, e.date), read = Store.get("techou_news_" + key);
+    var next = nextOf(), key = Rules.newsKey(n, e.date), read = isRead(key);
     return '<section class="card lift" aria-label="中止のお知らせ"><h2>' + esc(e.label) + "の活動は中止です</h2>" + (n.message ? '<p class="pre">' + esc(n.message) + "</p>" : "") +
       (q.paidAmount ? '<div class="note"><div class="row"><b>お返しする参加費</b><b style="font-size:22px">' + yen(q.paidAmount) + '</b></div><div class="small">カードにお返しします。手続きはいりません。</div></div>' : "") +
       (next ? '<div class="row"><span>つぎのクスカ</span><b style="font-size:18px">' + esc(dateText(next)) + "</b></div>" : "") +
@@ -298,7 +300,8 @@ var App = (function () {
     var pending = d.requests.filter(function (r) { return r.status === "pending"; });
     var h = '<div class="wrap"><main class="main pad"><h1 style="padding:0 6px">かぞく</h1>' + d.children.map(function (c) {
       var last = c.name.trim().split(/[\s　]+/).pop();
-      return '<div class="person"><span class="i" aria-hidden="true">' + esc(last.charAt(0)) + "</span><div><b>" + esc(san(c.name)) + "</b>" + tag(c.type, c.group) + ' <span class="small">' + esc(CLASSES[d.me.classId].label) + "</span></div></div>";
+      return '<div class="person"><span class="i" aria-hidden="true">' + esc(last.charAt(0)) + "</span><div><b>" + esc(san(c.name)) + "</b>" + tag(c.type, c.group) + ' <span class="small">' + esc(CLASSES[d.me.classId].label) + "</span></div>" +
+        (typeof c.visits === "number" ? '<div class="pts"><b>' + esc(c.visits) + '</b><span class="small">ポイント</span></div>' : "") + "</div>";
     }).join("") + (sib ? '<div class="note">きょうだい割が付いています。どちらかがお休みの月も、1人500円引きです。</div>' : "") +
       pending.map(function (r) { return '<div class="note sun"><b>' + esc(san(r.target)) + "</b>を確認しています（" + esc(r.at) + "に申請）</div>"; }).join("");
 
@@ -432,7 +435,11 @@ var App = (function () {
     edit: function () { S.editing = true; S.justPaid = false; draw(); window.scrollTo(0, 0); },
     editDone: function () { S.editing = false; draw(); },
     month: function (d) { S.month = +d.m; S.editing = false; S.justPaid = false; S.draft = null; go("home"); },
-    readNews: function (d) { Store.set("techou_news_" + d.key, Date.now()); draw(); },
+    readNews: function (d) {
+      Store.set("techou_news_" + d.key, Date.now()); draw();
+      // 先生に「見た」と伝える。つながらなくても、この端末では見たことになっているので知らせない
+      call("news_read", { key: d.key }).then(function () { (S.data.newsRead = S.data.newsRead || []).push(d.key); save(); }, function () {});
+    },
     checkout: async function () {
       S.busy.checkout = true; draw();
       var r = await ask("create_checkout", { month: S.month, returnUrl: location.origin + location.pathname });

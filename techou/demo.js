@@ -50,7 +50,7 @@ var Demo = (function () {
     var news = { change: [{ status: "change", message: "電車の時刻が変わったため、集合が 8:45 から 9:15 になります。場所と、15:00の解散は変わりません。" }], cancel: [{ status: "cancel", message: "大雨の予報のため、4月4日の活動を中止にします。楽しみにしてくれていたのに、ごめんなさい。" }], open: [{ status: "open", message: "小雨の予報ですが、行います。レインコートを持ってきてください。" }] }[scene] || [];
     return {
       me: { name: "見本 はな", classId: "kanayama" }, classInfo: { hasSoar: true },
-      children: [{ name: "見本 はな", type: "hop", group: "②ホップ", hasSibling: true }, { name: "見本 そら", type: "hop", group: "①シード", hasSibling: true }],
+      children: [{ name: "見本 はな", type: "hop", group: "②ホップ", hasSibling: true, visits: 8 }, { name: "見本 そら", type: "hop", group: "①シード", hasSibling: true, visits: 3 }],
       schedule: MONTHS.map(function (x) { var m = +x[0].split("-")[1]; if (scene === "live" && m === 4) { var t = soon(); x = [t.iso, t.label, t.dow]; }
         return { month: m, date: x[0], label: x[1], dow: x[2], status: m === 3 && db.month === 4 ? "done" : m === db.month ? "next" : "wait" }; }),
       acts: { 3: act("いつもの公園", "『一年のしめくくりキャンプ』", "8:45", "15:00"), 4: Object.assign(act("いつもの公園", "「春のごはんと、名前ビンゴ」", scene === "change" ? "9:15" : "8:45", "15:00"), {
@@ -75,6 +75,7 @@ var Demo = (function () {
     confirm_payment: function () { var q = quote(db.paying); db.paid[db.paying] = q.due + q.paidAmount; return { status: "paid", month: db.paying }; },
     sibling_request: function (p) { db.requests = [{ status: "pending", target: p.targetName, targetClassId: p.targetClassId, at: "いま" }]; return { requests: db.requests }; },
     change_pin: function () { return { token: "demo" }; },
+    news_read: function () { return { ok: true }; },
     login_class: function (p) { return { names: ["見本 はな", "見本 そら"], classToken: "demo" }; },
     login_child: function (p) { return { token: "demo", classId: "kanayama", name: p.name }; }
   };
